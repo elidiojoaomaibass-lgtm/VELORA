@@ -89,10 +89,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // Determine callback URL so the gateway can notify us asynchronously
     // even if this serverless function expires before the user enters PIN
-    const appUrl =
-      process.env.APP_URL ||
-      process.env.VERCEL_URL ||
-      (req.headers.host ? `https://${req.headers.host}` : '');
+    const rawHost = process.env.APP_URL || process.env.VERCEL_URL || req.headers.host || '';
+    const appUrl = rawHost
+      ? (rawHost.startsWith('http://') || rawHost.startsWith('https://') ? rawHost : `https://${rawHost}`)
+      : '';
     const callbackUrl = appUrl ? `${appUrl.replace(/\/$/, '')}/api/webhook` : '';
 
     const baseUrlFormatted = c2bBaseUrl.includes('/v1/c2b')
