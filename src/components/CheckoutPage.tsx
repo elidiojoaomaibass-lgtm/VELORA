@@ -202,10 +202,10 @@ export const CheckoutPage = () => {
 
         const sanitizedPaymentPhone = cleanPhone(paymentPhone);
 
-        // Apenas e-Mola disponível: validar prefixo 86 ou 87
+        // Apenas e-Mola disponível: validar prefixo 86, 87 ou 88
         const prefix = sanitizedPaymentPhone.substring(0, 2);
-        if (prefix !== '86' && prefix !== '87') {
-            setErrorMessage('Este checkout aceita apenas e-Mola. Introduza um número e-Mola (86 ou 87).');
+        if (prefix !== '86' && prefix !== '87' && prefix !== '88') {
+            setErrorMessage('Este checkout aceita apenas e-Mola. Introduza um número e-Mola (86, 87 ou 88).');
             setStatus('idle');
             return;
         }
@@ -576,7 +576,7 @@ export const CheckoutPage = () => {
                                             </div>
                                             <input
                                                 type="text"
-                                                placeholder="86 xxx xxxx ou 87 xxx xxxx"
+                                                placeholder="86, 87 ou 88 xxx xxxx"
                                                 value={paymentPhone}
                                                 onChange={(e) => setPaymentPhone(e.target.value.replace(/\D/g, '').slice(0, 14))}
                                                 className="flex-1 h-12 px-4 rounded-r-xl border border-slate-200 bg-white text-slate-900 text-base font-bold focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 outline-none transition-all placeholder:text-slate-300 shadow-inner"

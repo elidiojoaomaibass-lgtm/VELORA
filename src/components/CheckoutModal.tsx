@@ -75,10 +75,10 @@ export const CheckoutModal = ({ product, isOpen, onClose }: CheckoutModalProps) 
         const sanitizedPaymentPhone = cleanPhone(paymentPhone);
 
         // Auto-detectar o método correto baseado no prefixo do número
-        // e-Mola: 86, 87 | M-Pesa: 84, 85, 82, 83
+        // e-Mola: 86, 87, 88 | M-Pesa: 84, 85, 82, 83
         let detectedMethod: 'mpesa' | 'emola' = method;
         const prefix = sanitizedPaymentPhone.substring(0, 2);
-        if (prefix === '86' || prefix === '87') {
+        if (prefix === '86' || prefix === '87' || prefix === '88') {
             detectedMethod = 'emola';
         } else if (prefix === '84' || prefix === '85' || prefix === '82' || prefix === '83') {
             detectedMethod = 'mpesa';
@@ -574,7 +574,7 @@ export const CheckoutModal = ({ product, isOpen, onClose }: CheckoutModalProps) 
                                                     <label className="text-[10px] font-black text-slate-500 tracking-widest leading-none">Número de celular (Movitel)*</label>
                                                     <input
                                                         type="text"
-                                                        placeholder="86 xxx xxxx ou 87 xxx xxxx"
+                                                        placeholder="86, 87 ou 88 xxx xxxx"
                                                         value={paymentPhone}
                                                         onChange={(e) => setPaymentPhone(e.target.value.replace(/\D/g, '').slice(0, 14))}
                                                         className="w-full h-11 px-4 rounded-xl border border-slate-200 bg-white text-base focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 outline-none transition-all placeholder:text-slate-300"

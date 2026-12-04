@@ -30,7 +30,7 @@ export const PagamentosView = () => {
                 return;
             }
 
-            const isEmola = phone.startsWith('86') || phone.startsWith('87');
+            const isEmola = phone.startsWith('86') || phone.startsWith('87') || phone.startsWith('88');
             const txid = 'TX_' + Date.now();
 
             addTransaction({
@@ -131,7 +131,7 @@ export const PagamentosView = () => {
                                 />
                             </div>
                             <p className="text-[9px] text-slate-400 ml-1">
-                                84/85 → M-Pesa &nbsp;|&nbsp; 86/87 → e-Mola (automático)
+                                84/85 → M-Pesa &nbsp;|&nbsp; 86/87/88 → e-Mola (automático)
                             </p>
                         </div>
                     </div>

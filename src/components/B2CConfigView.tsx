@@ -685,7 +685,7 @@ export const B2CConfigView = () => {
 
                                     {/* Prefixes info */}
                                     <div className="flex flex-wrap gap-2 pt-1">
-                                        {[{ p: '84', op: 'Vodacom M-Pesa' }, { p: '85', op: 'Vodacom M-Pesa' }, { p: '86', op: 'Movitel' }, { p: '87', op: 'e-Mola' }].map(({ p, op }) => (
+                                        {[{ p: '84', op: 'Vodacom M-Pesa' }, { p: '85', op: 'Vodacom M-Pesa' }, { p: '86', op: 'Movitel' }, { p: '87', op: 'e-Mola' }, { p: '88', op: 'e-Mola' }].map(({ p, op }) => (
                                             <div key={p} className="px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.07] text-[11px] text-white/35">
                                                 <span className="font-mono font-bold text-white/50">+258 {p}x</span> Ã‚Â· {op}
                                             </div>
