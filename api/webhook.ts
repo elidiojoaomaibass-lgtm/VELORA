@@ -1,7 +1,6 @@
 // Enable CORS for any origin (adjust as needed)
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
-import fetch from 'node-fetch';
 import { sendPushNotificationV1, getUserTokens, buildWebhookRequest } from './_push.js';
 
 export const config = {

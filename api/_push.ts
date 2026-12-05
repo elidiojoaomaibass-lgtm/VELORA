@@ -1,4 +1,3 @@
-import fetch from 'node-fetch';
 import { GoogleAuth } from 'google-auth-library';
 import { createClient } from '@supabase/supabase-js';
 
