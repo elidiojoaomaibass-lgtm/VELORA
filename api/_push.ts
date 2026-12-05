@@ -4,19 +4,68 @@ import { createClient } from '@supabase/supabase-js';
 const getProjectId = () =>
   process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID || 'evolux-b9300';
 
+export function parseServiceAccount(raw: string): { credentials: any | null; error: string | null } {
+  let trimmed = raw.trim();
+  // Strip wrapping quotes if pasted with '...' or "..."
+  if ((trimmed.startsWith("'") && trimmed.endsWith("'")) || (trimmed.startsWith('"') && trimmed.endsWith('"'))) {
+    trimmed = trimmed.slice(1, -1).trim();
+  }
+  // Support base64-encoded service account JSON
+  if (!trimmed.startsWith('{')) {
+    try {
+      trimmed = Buffer.from(trimmed, 'base64').toString('utf8').trim();
+    } catch {}
+  }
+
+  let credentials: any = null;
+  try {
+    credentials = JSON.parse(trimmed);
+  } catch {
+    // Vercel UI often turns \n inside private_key into literal newlines, breaking JSON.parse
+    try {
+      const sanitized = trimmed.replace(/"([^"\\]*(\\.[^"\\]*)*)"/g, (match) =>
+        match.replace(/\r?\n/g, '\\n')
+      );
+      credentials = JSON.parse(sanitized);
+    } catch (e: any) {
+      return { credentials: null, error: `invalid_json: ${e?.message || 'parse failed'}` };
+    }
+  }
+
+  if (credentials && typeof credentials.private_key === 'string') {
+    credentials.private_key = credentials.private_key.replace(/\\n/g, '\n');
+  }
+  return { credentials, error: null };
+}
+
+export async function checkFirebaseAdminStatus(): Promise<{ configured: boolean; status: string }> {
+  const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT;
+  const credPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  if (!serviceAccountJson && !credPath) {
+    return { configured: false, status: 'missing_env' };
+  }
+  if (serviceAccountJson) {
+    const { credentials, error } = parseServiceAccount(serviceAccountJson);
+    if (error || !credentials) {
+      return { configured: false, status: error || 'invalid_json' };
+    }
+  }
+  const token = await getAccessToken();
+  return token ? { configured: true, status: 'ok' } : { configured: false, status: 'oauth_failed' };
+}
+
 async function getAccessToken(): Promise<string | null> {
-  const projectId = getProjectId();
   const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT;
   const credPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
 
   let credentials: any = null;
   if (serviceAccountJson) {
-    try {
-      credentials = JSON.parse(serviceAccountJson);
-    } catch {
-      console.warn('[_push] FIREBASE_SERVICE_ACCOUNT não é um JSON válido.');
+    const parsed = parseServiceAccount(serviceAccountJson);
+    if (parsed.error || !parsed.credentials) {
+      console.warn('[_push] FIREBASE_SERVICE_ACCOUNT inválido:', parsed.error);
       return null;
     }
+    credentials = parsed.credentials;
   } else if (credPath) {
     try {
       const fs = await import('node:fs/promises');
