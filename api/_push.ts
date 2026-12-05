@@ -54,7 +54,12 @@ export async function checkFirebaseAdminStatus(): Promise<{ configured: boolean;
   return token ? { configured: true, status: 'ok' } : { configured: false, status: 'oauth_failed' };
 }
 
+let cachedToken: { token: string; expiresAt: number } | null = null;
+
 async function getAccessToken(): Promise<string | null> {
+  if (cachedToken && Date.now() < cachedToken.expiresAt) {
+    return cachedToken.token;
+  }
   const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT;
   const credPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
 
@@ -86,7 +91,11 @@ async function getAccessToken(): Promise<string | null> {
     });
     const client = await auth.getClient();
     const tokenInfo = await client.getAccessToken();
-    return tokenInfo?.token || null;
+    const token = tokenInfo?.token || null;
+    if (token) {
+      cachedToken = { token, expiresAt: Date.now() + 50 * 60 * 1000 };
+    }
+    return token;
   } catch (err: any) {
     console.warn('[_push] Erro ao obter access token do FCM:', err.message || err);
     return null;
@@ -152,15 +161,9 @@ export function buildWebhookRequest(rawUrl: string): {
   url: string;
   headers: Record<string, string>;
 } {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  const match = rawUrl.match(/^https:\/\/api\.pushcut\.io\/([^/]+)\/notifications\/(.+)$/);
-  if (match && match[1] !== 'v1') {
-    return {
-      url: `https://api.pushcut.io/v1/notifications/${match[2]}`,
-      headers: { ...headers, 'API-Key': match[1] },
-    };
-  }
-  return { url: rawUrl, headers };
+  // Use the webhook URL directly — Pushcut webhook URLs (https://api.pushcut.io/SECRET/notifications/Name)
+  // use a webhook secret, NOT a Pushcut v1 API-Key (sending it as API-Key returns 401).
+  return { url: rawUrl, headers: { 'Content-Type': 'application/json' } };
 }
 
 export async function getUserTokens(userEmail: string): Promise<string[]> {
