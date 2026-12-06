@@ -71,15 +71,15 @@ export const Sidebar = ({ activeView, setView, isDarkMode, toggleDarkMode, isOpe
             )}
 
             <aside className={cn(
-                "fixed left-0 top-0 z-50 h-screen w-72 lg:w-64 bg-white dark:bg-[#131c30] border-r border-slate-100 dark:border-[#1e2d45] flex flex-col overflow-hidden transition-all duration-500 ease-in-out transform shadow-xl lg:shadow-none",
+                "fixed left-0 top-0 z-50 h-screen w-64 bg-white dark:bg-[#131c30] border-r border-slate-100 dark:border-[#1e2d45] flex flex-col overflow-hidden transition-all duration-500 ease-in-out transform shadow-xl lg:shadow-none",
                 isOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
             )}>
-                <div className="px-5 py-6 border-b border-slate-100 dark:border-white/10 flex flex-col gap-1 items-start">
-                    <Logo showText size={32} textColor="text-slate-900 dark:text-white" />
+                <div className="px-4 py-4 border-b border-slate-100 dark:border-white/10 flex flex-col gap-1 items-start">
+                    <Logo showText size={26} textColor="text-slate-900 dark:text-white" />
                 </div>
 
                 {/* Navigation Section */}
-                <nav className="flex-1 overflow-y-auto px-3 py-6 space-y-1 scrollbar-hide">
+                <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-0.5 scrollbar-hide">
                     {
                         menuGroups.flatMap(group => group.items).map((item: any) => {
                             const viewTarget = item.label as ViewType;
@@ -89,20 +89,20 @@ export const Sidebar = ({ activeView, setView, isDarkMode, toggleDarkMode, isOpe
                                     key={item.label}
                                     onClick={() => setView(viewTarget)}
                                     className={cn(
-                                        "group relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-bold transition-all duration-200",
+                                        "group relative flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold transition-all duration-200",
                                         isActive
-                                            ? "bg-emerald-600 text-white shadow-lg shadow-emerald-200 scale-[1.02]"
+                                            ? "bg-emerald-600 text-white shadow-md shadow-emerald-200 scale-[1.01]"
                                             : "text-slate-600 dark:text-white/60 hover:bg-slate-50 dark:hover:bg-white/5 hover:text-emerald-600"
                                     )}
                                 >
                                     {isActive && (
                                         <motion.div
                                             layoutId="activeBar"
-                                            className="absolute -left-3 w-1.5 h-7 bg-emerald-600 rounded-r-full"
+                                            className="absolute -left-2.5 w-1 h-5 bg-emerald-600 rounded-r-full"
                                         />
                                     )}
                                     <item.icon
-                                        size={20}
+                                        size={16}
                                         className={cn(
                                             "shrink-0 transition-transform group-hover:scale-110",
                                             isActive ? "text-white" : "text-slate-400 dark:text-white/40 group-hover:text-emerald-600"
@@ -116,26 +116,26 @@ export const Sidebar = ({ activeView, setView, isDarkMode, toggleDarkMode, isOpe
                 </nav>
 
                 {/* Quick Access / Dark Mode */}
-                <div className="px-5 py-4 border-t border-slate-100 dark:border-white/10">
+                <div className="px-3.5 py-3 border-t border-slate-100 dark:border-white/10">
                     <button
                         onClick={toggleDarkMode}
-                        className="flex w-full items-center justify-between rounded-2xl bg-slate-50 dark:bg-white/5 p-2.5 transition-all hover:bg-slate-100 dark:hover:bg-white/10"
+                        className="flex w-full items-center justify-between rounded-xl bg-slate-50 dark:bg-white/5 p-2 transition-all hover:bg-slate-100 dark:hover:bg-white/10"
                     >
-                        <div className="flex items-center gap-3">
-                            <div className="h-8 w-8 rounded-xl bg-white dark:bg-white/10 flex items-center justify-center shadow-sm text-slate-600 dark:text-white">
-                                {isDarkMode ? <Sun size={18} /> : <Moon size={18} />}
+                        <div className="flex items-center gap-2.5">
+                            <div className="h-7 w-7 rounded-lg bg-white dark:bg-white/10 flex items-center justify-center shadow-sm text-slate-600 dark:text-white">
+                                {isDarkMode ? <Sun size={15} /> : <Moon size={15} />}
                             </div>
                             <span className="text-[10px] font-black text-slate-500 dark:text-white/80 uppercase tracking-tighter">
                                 {isDarkMode ? 'Modo Claro' : 'Modo Escuro'}
                             </span>
                         </div>
                         <div className={cn(
-                            "h-5 w-10 rounded-full p-1 transition-colors duration-300",
+                            "h-4 w-8 rounded-full p-0.5 transition-colors duration-300",
                             isDarkMode ? "bg-emerald-600" : "bg-slate-200 dark:bg-brand-800"
                         )}>
                             <div className={cn(
                                 "h-3 w-3 rounded-full bg-white transition-transform duration-300 shadow-sm",
-                                isDarkMode ? "translate-x-5" : "translate-x-0"
+                                isDarkMode ? "translate-x-4" : "translate-x-0"
                             )} />
                         </div>
                     </button>
