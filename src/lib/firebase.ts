@@ -1,5 +1,12 @@
 import { initializeApp } from 'firebase/app';
-import { getMessaging, getToken, onMessage } from 'firebase/messaging';
+import { getMessaging, getToken, deleteToken, onMessage } from 'firebase/messaging';
+
+const PUSH_DISABLED_KEY = 'velora_push_disabled';
+
+export const isPushActiveOnDevice = (): boolean => {
+  if (typeof window === 'undefined' || !('Notification' in window)) return false;
+  return Notification.permission === 'granted' && localStorage.getItem(PUSH_DISABLED_KEY) !== 'true';
+};
 
 // TODO: Substitua pelos valores reais de configuração do Firebase ou use variáveis de ambiente.
 const firebaseConfig = {
@@ -52,6 +59,7 @@ export const storeFcmToken = async (uidOrEmail: string, token: string) => {
   try {
     const cleanEmail = (uidOrEmail || '').trim().toLowerCase();
     if (!cleanEmail) return;
+    localStorage.setItem('fcm_token', token);
     const { error } = await supabase
       .from('push_subscriptions')
       .upsert({ user_email: cleanEmail, token }, { onConflict: 'token' });
@@ -67,10 +75,19 @@ export const storeFcmToken = async (uidOrEmail: string, token: string) => {
  * Se um email de usuário for fornecido, o token será associado a esse usuário.
  */
 export const requestPermissionAndStoreToken = async (
-  email?: string
+  email?: string,
+  force = false
 ): Promise<{ ok: boolean; permission: NotificationPermission | 'unsupported'; reason?: string }> => {
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return { ok: false, permission: 'unsupported', reason: 'Este navegador não suporta notificações push.' };
+  }
+
+  if (!force && localStorage.getItem(PUSH_DISABLED_KEY) === 'true') {
+    return { ok: false, permission: Notification.permission, reason: 'Notificações desativadas pelo utilizador.' };
+  }
+
+  if (force) {
+    localStorage.removeItem(PUSH_DISABLED_KEY);
   }
 
   // Solicita permissão ao navegador (deve ser chamado a partir de um clique no iOS)
@@ -114,5 +131,29 @@ export const requestPermissionAndStoreToken = async (
   }
 
   return { ok: true, permission };
+};
+
+/**
+ * Desativa as notificações push neste dispositivo: remove o token FCM do Firebase e do Supabase
+ * e marca o dispositivo como desativado para impedir reativação automática.
+ */
+export const deactivatePushOnDevice = async (): Promise<{ ok: boolean }> => {
+  try {
+    localStorage.setItem(PUSH_DISABLED_KEY, 'true');
+    const savedToken = localStorage.getItem('fcm_token');
+    if (savedToken) {
+      await supabase.from('push_subscriptions').delete().eq('token', savedToken);
+      localStorage.removeItem('fcm_token');
+    }
+    try {
+      await deleteToken(messaging);
+    } catch {
+      // Ignore if no active FCM registration exists in this browser
+    }
+    return { ok: true };
+  } catch (err) {
+    console.error('Erro ao desativar push:', err);
+    return { ok: false };
+  }
 };
 

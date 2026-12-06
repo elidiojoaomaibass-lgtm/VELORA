@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { User, Lock, Bell, Shield, LogOut, AlertCircle, Loader2, Save, Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { getUserSettings, saveUserSettings, getActiveUserEmail } from '../lib/userSettings';
-import { requestPermissionAndStoreToken } from '../lib/firebase';
+import { requestPermissionAndStoreToken, deactivatePushOnDevice, isPushActiveOnDevice } from '../lib/firebase';
 import { sendLocalNotification } from '../lib/store';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 
@@ -28,6 +28,7 @@ export const ConfiguracoesView = ({ onLogout }: { onLogout: () => void }) => {
     const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
         typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
     );
+    const [pushEnabled, setPushEnabled] = useState<boolean>(() => isPushActiveOnDevice());
     const [activatingPush, setActivatingPush] = useState(false);
     const [testingPush, setTestingPush] = useState(false);
 
@@ -175,20 +176,27 @@ export const ConfiguracoesView = ({ onLogout }: { onLogout: () => void }) => {
         }
     };
 
-    const handleActivatePush = async () => {
+    const handleTogglePush = async () => {
         setActivatingPush(true);
         setMessage(null);
         try {
-            const email = user?.email || (await getActiveUserEmail()) || undefined;
-            const res = await requestPermissionAndStoreToken(email);
-            setNotifPermission(res.permission);
-            if (res.ok) {
-                setMessage({ type: 'success', text: 'Notificações Push ativadas e sincronizadas neste dispositivo!' });
+            if (pushEnabled) {
+                await deactivatePushOnDevice();
+                setPushEnabled(false);
+                setMessage({ type: 'success', text: 'Notificações Push desativadas neste dispositivo.' });
             } else {
-                setMessage({ type: 'error', text: res.reason || 'Não foi possível ativar as notificações push.' });
+                const email = user?.email || (await getActiveUserEmail()) || undefined;
+                const res = await requestPermissionAndStoreToken(email, true);
+                setNotifPermission(res.permission);
+                setPushEnabled(res.ok);
+                if (res.ok) {
+                    setMessage({ type: 'success', text: 'Notificações Push ativadas e sincronizadas neste dispositivo!' });
+                } else {
+                    setMessage({ type: 'error', text: res.reason || 'Não foi possível ativar as notificações push.' });
+                }
             }
         } catch (err: unknown) {
-            setMessage({ type: 'error', text: err instanceof Error ? err.message : 'Erro ao ativar notificações.' });
+            setMessage({ type: 'error', text: err instanceof Error ? err.message : 'Erro ao atualizar notificações.' });
         } finally {
             setActivatingPush(false);
         }
@@ -485,13 +493,13 @@ export const ConfiguracoesView = ({ onLogout }: { onLogout: () => void }) => {
                                     <div className="flex items-center justify-center gap-2">
                                         <h3 className="text-lg font-black text-slate-900 dark:text-white">Notificações Push</h3>
                                         <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest border ${
-                                            notifPermission === 'granted'
+                                            pushEnabled
                                                 ? 'bg-emerald-50 text-emerald-600 border-emerald-200 dark:bg-emerald-950 dark:border-emerald-800'
                                                 : notifPermission === 'denied'
                                                     ? 'bg-red-50 text-red-600 border-red-200 dark:bg-red-950 dark:border-red-800'
                                                     : 'bg-amber-50 text-amber-600 border-amber-200 dark:bg-amber-950 dark:border-amber-800'
                                         }`}>
-                                            {notifPermission === 'granted' ? 'Ativo' : notifPermission === 'denied' ? 'Bloqueado' : notifPermission === 'unsupported' ? 'Não suportado' : 'Inativo'}
+                                            {pushEnabled ? 'Ativo' : notifPermission === 'denied' ? 'Bloqueado' : notifPermission === 'unsupported' ? 'Não suportado' : 'Inativo'}
                                         </span>
                                     </div>
                                     <p className="text-xs text-slate-400 max-w-sm mx-auto">
@@ -500,18 +508,22 @@ export const ConfiguracoesView = ({ onLogout }: { onLogout: () => void }) => {
                                     <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
                                         <button
                                             type="button"
-                                            onClick={handleActivatePush}
+                                            onClick={handleTogglePush}
                                             disabled={activatingPush || notifPermission === 'unsupported'}
-                                            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black uppercase tracking-widest hover:bg-emerald-700 shadow-lg shadow-emerald-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                                            className={`w-full sm:w-auto px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 disabled:opacity-50 ${
+                                                pushEnabled
+                                                    ? 'bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800 hover:bg-red-100 dark:hover:bg-red-900/40'
+                                                    : 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-lg shadow-emerald-500/20'
+                                            }`}
                                         >
                                             {activatingPush ? <Loader2 size={14} className="animate-spin" /> : <Bell size={14} />}
                                             {activatingPush
-                                                ? 'A ativar...'
-                                                : notifPermission === 'granted'
-                                                    ? 'Reativar neste Dispositivo'
-                                                    : 'Ativar Notificações Push'}
+                                                ? (pushEnabled ? 'A desativar...' : 'A ativar...')
+                                                : pushEnabled
+                                                    ? 'Desativar Notificações'
+                                                    : 'Ativar Notificações'}
                                         </button>
-                                        {notifPermission === 'granted' && (
+                                        {pushEnabled && (
                                             <button
                                                 type="button"
                                                 onClick={handleTestPush}

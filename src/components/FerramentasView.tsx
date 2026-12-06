@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { getUserSettings, saveUserSettings, getActiveUserEmail } from '../lib/userSettings';
 import { sendLocalNotification } from '../lib/store';
-import { requestPermissionAndStoreToken } from '../lib/firebase';
+import { requestPermissionAndStoreToken, deactivatePushOnDevice, isPushActiveOnDevice } from '../lib/firebase';
 import { motion } from 'framer-motion';
 import {
     Link as LinkIcon,
@@ -52,21 +52,29 @@ export const FerramentasView = () => {
     const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
         typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
     );
+    const [pushEnabled, setPushEnabled] = useState<boolean>(() => isPushActiveOnDevice());
     const [activatingPush, setActivatingPush] = useState(false);
 
-    const handleActivatePush = async () => {
+    const handleTogglePush = async () => {
         setActivatingPush(true);
         try {
-            const email = await getActiveUserEmail();
-            const res = await requestPermissionAndStoreToken(email || undefined);
-            setNotifPermission(res.permission);
-            if (res.ok) {
-                toast.success('Notificações Push ativadas neste dispositivo!');
+            if (pushEnabled) {
+                await deactivatePushOnDevice();
+                setPushEnabled(false);
+                toast.success('Notificações desativadas neste dispositivo.');
             } else {
-                toast.error(res.reason || 'Não foi possível ativar as notificações.');
+                const email = await getActiveUserEmail();
+                const res = await requestPermissionAndStoreToken(email || undefined, true);
+                setNotifPermission(res.permission);
+                setPushEnabled(res.ok);
+                if (res.ok) {
+                    toast.success('Notificações Push ativadas neste dispositivo!');
+                } else {
+                    toast.error(res.reason || 'Não foi possível ativar as notificações.');
+                }
             }
         } catch (err: any) {
-            toast.error(err?.message || 'Erro ao ativar notificações push.');
+            toast.error(err?.message || 'Erro ao atualizar notificações push.');
         } finally {
             setActivatingPush(false);
         }
@@ -913,13 +921,13 @@ export const FerramentasView = () => {
                         </div>
                         <div className={cn(
                             "px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border",
-                            notifPermission === 'granted'
+                            pushEnabled
                                 ? "bg-emerald-50 dark:bg-emerald-950 text-emerald-600 border-emerald-100 dark:border-emerald-900/30"
                                 : notifPermission === 'denied'
                                     ? "bg-red-50 dark:bg-red-950 text-red-600 border-red-100 dark:border-red-900/30"
                                     : "bg-amber-50 dark:bg-amber-950 text-amber-600 border-amber-100 dark:border-amber-900/30"
                         )}>
-                            {notifPermission === 'granted' ? 'Ativo' : notifPermission === 'denied' ? 'Bloqueado' : 'Inativo'}
+                            {pushEnabled ? 'Ativo' : notifPermission === 'denied' ? 'Bloqueado' : 'Inativo'}
                         </div>
                     </div>
 
@@ -928,7 +936,7 @@ export const FerramentasView = () => {
                             <Info size={14} className="text-pink-500 shrink-0 mt-0.5" />
                             <p className="text-[10px] leading-snug text-slate-500 font-medium italic">
                                 Receba alertas instantâneos de vendas e levantamentos diretamente no seu dispositivo.
-                                {notifPermission !== 'granted' && ' Clique em "Ativar neste Dispositivo" para autorizar os alertas.'}
+                                {!pushEnabled && ' Clique em "Ativar Notificações" para autorizar os alertas.'}
                             </p>
                         </div>
                     </div>
@@ -936,21 +944,21 @@ export const FerramentasView = () => {
                     <div className="pt-2 space-y-3">
                         <button
                             type="button"
-                            onClick={handleActivatePush}
+                            onClick={handleTogglePush}
                             disabled={activatingPush}
                             className={cn(
                                 "w-full h-11 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all flex items-center justify-center gap-2.5",
-                                notifPermission === 'granted'
-                                    ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100"
+                                pushEnabled
+                                    ? "bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800 hover:bg-red-100"
                                     : "bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 shadow-lg active:scale-[0.98]"
                             )}
                         >
                             <Bell size={16} />
                             {activatingPush
-                                ? 'A ativar...'
-                                : notifPermission === 'granted'
-                                    ? 'Reativar / Sincronizar Dispositivo'
-                                    : 'Ativar neste Dispositivo'}
+                                ? (pushEnabled ? 'A desativar...' : 'A ativar...')
+                                : pushEnabled
+                                    ? 'Desativar Notificações'
+                                    : 'Ativar Notificações'}
                         </button>
                         <div className="space-y-1.5">
                             <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Valor do Teste</label>
