@@ -49,17 +49,18 @@ export const sendLocalNotification = (title: string, options?: NotificationOptio
     if (!('Notification' in window)) return;
     if (Notification.permission === 'granted') {
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.getRegistration().then(reg => {
-                if (reg) {
-                    reg.showNotification(title, options);
+            navigator.serviceWorker.getRegistration().then(async (reg) => {
+                const targetReg = reg || (await navigator.serviceWorker.getRegistration('/firebase-cloud-messaging-push-scope'));
+                if (targetReg) {
+                    targetReg.showNotification(title, options);
                 } else {
                     new Notification(title, options);
                 }
             }).catch(() => {
-                new Notification(title, options);
+                try { new Notification(title, options); } catch {}
             });
         } else {
-            new Notification(title, options);
+            try { new Notification(title, options); } catch {}
         }
     }
 };
