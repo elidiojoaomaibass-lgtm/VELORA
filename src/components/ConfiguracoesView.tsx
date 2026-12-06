@@ -204,7 +204,7 @@ export const ConfiguracoesView = ({ onLogout }: { onLogout: () => void }) => {
                 icon: '/logo.png'
             });
             if (email) {
-                await fetch('/api/notify', {
+                const notifyRes = await fetch('/api/notify', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -214,7 +214,21 @@ export const ConfiguracoesView = ({ onLogout }: { onLogout: () => void }) => {
                         title: '🎉 Venda aprovada!',
                         body: 'Venda de 97 MT via M-Pesa',
                     })
-                }).catch(() => {});
+                });
+                const notifyData = await notifyRes.json().catch(() => null);
+                if (notifyData?.firebase && !notifyData.firebase.configured) {
+                    setMessage({
+                        type: 'error',
+                        text: `Push FCM falhou no servidor (${notifyData.firebase.status}). Verifique FIREBASE_SERVICE_ACCOUNT na Vercel e faça Redeploy.`
+                    });
+                    return;
+                }
+                const fcmSummary = Array.isArray(notifyData?.results) ? notifyData.results.join(' | ') : '';
+                setMessage({
+                    type: 'success',
+                    text: fcmSummary ? `Teste enviado! (${fcmSummary})` : 'Notificação de teste enviada!'
+                });
+                return;
             }
             setMessage({ type: 'success', text: 'Notificação de teste enviada para este dispositivo!' });
         } catch (err: unknown) {

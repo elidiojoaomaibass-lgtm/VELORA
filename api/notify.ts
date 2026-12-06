@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { sendPushNotificationV1, getUserTokens } from './_push.js';
+import { sendPushNotificationV1, getUserTokens, checkFirebaseAdminStatus } from './_push.js';
 
 /**
  * Lightweight endpoint to dispatch push notifications after a successful payment.
@@ -60,7 +60,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       results.push(`FCM: Erro - ${err.message || 'desconhecido'}`);
     }
 
-    return res.status(200).json({ success: true, results });
+    const fb = await checkFirebaseAdminStatus();
+    return res.status(200).json({ success: true, results, firebase: fb });
   } catch (error: any) {
     console.error('Erro no /api/notify:', error);
     return res.status(500).json({ error: error.message || 'Erro interno.' });
