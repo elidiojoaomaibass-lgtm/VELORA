@@ -3,12 +3,12 @@ import { getMessaging, getToken, onMessage } from 'firebase/messaging';
 
 // TODO: Substitua pelos valores reais de configuração do Firebase ou use variáveis de ambiente.
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyDhIwBjlR_YEqbsZTx_TT64tO_c8-bhR6M',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'evolux-b9300.firebaseapp.com',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'evolux-b9300',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'evolux-b9300.appspot.com',
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '414354486042',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:414354486042:web:53f0d264b1f059570532a3',
 };
 
 const app = initializeApp(firebaseConfig);
@@ -21,7 +21,9 @@ const messaging = getMessaging(app);
 export const getFcmToken = async (registration?: ServiceWorkerRegistration): Promise<string | null> => {
   try {
     const token = await getToken(messaging, {
-      vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY,
+      vapidKey:
+        import.meta.env.VITE_FIREBASE_VAPID_KEY ||
+        'BFEV3ESyid6dP7cFYrgvei6OpqJgxuqJafbRUYl4sRER_vqhem8a7TQzysnSkaY7ueRjmOKJ8_PM2MScY8_eAgQ',
       serviceWorkerRegistration: registration,
     });
     return token;
@@ -88,7 +90,9 @@ export const requestPermissionAndStoreToken = async (
   let registration: ServiceWorkerRegistration | undefined;
   if ('serviceWorker' in navigator) {
     try {
-      registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', { scope: '/' });
+      registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {
+        scope: '/firebase-cloud-messaging-push-scope',
+      });
     } catch (swErr) {
       console.warn('Aviso ao registar /firebase-messaging-sw.js:', swErr);
     }
