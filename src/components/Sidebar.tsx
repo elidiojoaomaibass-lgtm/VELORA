@@ -50,7 +50,7 @@ const menuGroups = [
     {
         label: "Sistema",
         items: [
-            { icon: Settings, label: "Configurações" as ViewType },
+            { icon: Settings, label: "Configurações" as ViewType, display: "Definições" },
         ],
     },
 ];
@@ -81,7 +81,7 @@ export const Sidebar = ({ activeView, setView, isDarkMode, toggleDarkMode, isOpe
                 {/* Navigation Section */}
                 <nav className="flex-1 overflow-y-auto px-3 py-6 space-y-1 scrollbar-hide">
                     {
-                        menuGroups.flatMap(group => group.items).map((item) => {
+                        menuGroups.flatMap(group => group.items).map((item: any) => {
                             const viewTarget = item.label as ViewType;
                             const isActive = activeView === viewTarget;
                             return (
@@ -108,7 +108,7 @@ export const Sidebar = ({ activeView, setView, isDarkMode, toggleDarkMode, isOpe
                                             isActive ? "text-white" : "text-slate-400 dark:text-white/40 group-hover:text-emerald-600"
                                         )}
                                     />
-                                    <span className="flex-1 text-left tracking-tight">{item.label}</span>
+                                    <span className="flex-1 text-left tracking-tight">{item.display || item.label}</span>
                                 </button>
                             );
                         })
