@@ -146,6 +146,19 @@ export async function sendPushNotificationV1(
     if (!res.ok) {
       const errorText = await res.text();
       console.warn(`[_push] Falha ao enviar FCM v1 (${res.status}):`, errorText);
+      if (res.status === 404 || errorText.includes('UNREGISTERED')) {
+        try {
+          const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
+          const supabaseKey =
+            process.env.SUPABASE_SERVICE_ROLE_KEY ||
+            process.env.VITE_SUPABASE_SERVICE_ROLE_KEY ||
+            '';
+          if (supabaseUrl && supabaseKey) {
+            const sb = createClient(supabaseUrl, supabaseKey);
+            await sb.from('push_subscriptions').delete().eq('token', token);
+          }
+        } catch {}
+      }
       return false;
     }
 
