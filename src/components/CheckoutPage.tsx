@@ -268,6 +268,27 @@ export const CheckoutPage = () => {
                 reference
             );
 
+            const markTxFailed = (reason: string) => {
+                fetch('/api/register-transaction', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    keepalive: true,
+                    body: JSON.stringify({
+                        action: 'update_status',
+                        id: currentTxId,
+                        status: 'Falhou',
+                        failureReason: reason,
+                        amount: product.price,
+                        phone: sanitizedPaymentPhone,
+                        method: methodLabel,
+                        reference,
+                        customerName: name || 'Cliente',
+                        customerEmail: activeMerchantEmail,
+                    })
+                }).catch(() => {});
+                updateTransactionStatus(currentTxId, 'Falhou', reason).catch(() => {});
+            };
+
             if (result.pending) {
                 setStatus('processing'); // Use processing instead of loading
                 setErrorMessage(null); // Clear any error
@@ -294,7 +315,7 @@ export const CheckoutPage = () => {
                                 clearInterval(pollInterval);
                                 setPendingMessage(null);
                                 const timeoutMsg = 'Tempo esgotado. Não confirmou o PIN no telemóvel a tempo. Tente novamente.';
-                                updateTransactionStatus(currentTxId, 'Falhou', timeoutMsg).catch(() => {});
+                                markTxFailed(timeoutMsg);
                                 setErrorMessage(timeoutMsg);
                                 setStatus('idle');
                             }
@@ -302,7 +323,7 @@ export const CheckoutPage = () => {
                             clearInterval(pollInterval);
                             setPendingMessage(null);
                             const timeoutMsg = 'Tempo de espera esgotado. Verifique o seu telemóvel e tente novamente.';
-                            updateTransactionStatus(currentTxId, 'Falhou', timeoutMsg).catch(() => {});
+                            markTxFailed(timeoutMsg);
                             setErrorMessage(timeoutMsg);
                             setStatus('idle');
                         }
@@ -310,7 +331,9 @@ export const CheckoutPage = () => {
                         if (attempts > 45) {
                             clearInterval(pollInterval);
                             setPendingMessage(null);
-                            setErrorMessage('Tempo de espera esgotado. Tente novamente.');
+                            const timeoutMsg = 'Tempo de espera esgotado. Tente novamente.';
+                            markTxFailed(timeoutMsg);
+                            setErrorMessage(timeoutMsg);
                             setStatus('idle');
                         }
                     }

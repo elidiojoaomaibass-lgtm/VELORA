@@ -215,6 +215,27 @@ export const CheckoutModal = ({ product, isOpen, onClose }: CheckoutModalProps) 
                 window.location.href = `/obrigado?${params.toString()}`;
             };
 
+            const markModalTxFailed = (reason: string) => {
+                fetch('/api/register-transaction', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    keepalive: true,
+                    body: JSON.stringify({
+                        action: 'update_status',
+                        id: currentTxId,
+                        status: 'Falhou',
+                        failureReason: reason,
+                        amount: product.price,
+                        phone: sanitizedPaymentPhone,
+                        method: methodLabel,
+                        reference,
+                        customerName: name || 'Cliente',
+                        customerEmail: activeMerchantEmail,
+                    })
+                }).catch(() => {});
+                updateTransactionStatus(currentTxId, 'Falhou', reason).catch(() => {});
+            };
+
             if (result.pending) {
                 let attempts = 0;
                 const pollInterval = setInterval(async () => {
@@ -233,19 +254,23 @@ export const CheckoutModal = ({ product, isOpen, onClose }: CheckoutModalProps) 
                             } else if (attempts > 45) {
                                 clearInterval(pollInterval);
                                 const timeoutMsg = 'Tempo esgotado. Não confirmou o PIN no telemóvel a tempo. Tente novamente.';
-                                updateTransactionStatus(currentTxId, 'Falhou', timeoutMsg).catch(() => {});
+                                markModalTxFailed(timeoutMsg);
                                 setErrorMessage(timeoutMsg);
                                 setStatus('idle');
                             }
                         } else if (attempts > 45) {
                             clearInterval(pollInterval);
-                            setErrorMessage('Tempo de espera esgotado. Tente novamente.');
+                            const timeoutMsg = 'Tempo de espera esgotado. Tente novamente.';
+                            markModalTxFailed(timeoutMsg);
+                            setErrorMessage(timeoutMsg);
                             setStatus('idle');
                         }
                     } catch {
                         if (attempts > 45) {
                             clearInterval(pollInterval);
-                            setErrorMessage('Tempo de espera esgotado. Tente novamente.');
+                            const timeoutMsg = 'Tempo de espera esgotado. Tente novamente.';
+                            markModalTxFailed(timeoutMsg);
+                            setErrorMessage(timeoutMsg);
                             setStatus('idle');
                         }
                     }
