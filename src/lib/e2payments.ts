@@ -240,6 +240,7 @@ export class E2Payments {
             }
         } else {
             // Produção (Vercel): chamar mpesaemolatech.com diretamente (suporta CORS *) para evitar timeout de 10s-25s da Vercel
+            const directStartedAt = Date.now();
             try {
                 console.log(`[E2Payments] A iniciar pagamento ${method} para ${cleanPhone} diretamente no gateway...`);
                 const token = await this.authenticate();
@@ -258,7 +259,12 @@ export class E2Payments {
                     })
                 });
             } catch (directErr) {
-                console.warn('[E2Payments] Falha na ligação direta ao gateway, tentando /api/kwikpay:', directErr);
+                const elapsedMs = Date.now() - directStartedAt;
+                console.warn(`[E2Payments] Falha na ligação direta após ${elapsedMs}ms:`, directErr);
+                // Se já passaram >4s, o pedido de PIN já foi enviado ao telemóvel; não duplicar via /api/kwikpay
+                if (elapsedMs > 4000) {
+                    return { success: true, pending: true, message: 'Ligação interrompida durante o PIN. A aguardar confirmação...' };
+                }
             }
 
             if (!response) {
