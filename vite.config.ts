@@ -309,6 +309,11 @@ export default defineConfig(({ mode }) => {
       apiSettingsDevPlugin(env),
       VitePWA({
         registerType: 'autoUpdate',
+        workbox: {
+          skipWaiting: true,
+          clientsClaim: true,
+          cleanupOutdatedCaches: true,
+        },
         includeAssets: ['logo.png', 'vite.svg'],
         manifest: {
           name: 'VELORA',
