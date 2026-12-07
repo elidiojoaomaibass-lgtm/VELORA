@@ -114,25 +114,46 @@ export class E2Payments {
         this.clientId     = clientId     || import.meta.env.VITE_PAYMENT_CLIENT_ID     || 'a317dab6-69ec-4d2f-8014-cb3ab617fd43';
         this.clientSecret = clientSecret || import.meta.env.VITE_PAYMENT_CLIENT_SECRET || 'fVfwZkE81OhqOfneGvBJUd9CrSYtelgwZnPUGGKs';
 
-        // In browser, use the same-origin proxy (/api/payment-proxy) to bypass CORS blocks
-        this.baseUrl = typeof window !== 'undefined' ? '/api/payment-proxy' : (import.meta.env.VITE_PAYMENT_BASE_URL || '');
+        const isLocalhost =
+            typeof window !== 'undefined' &&
+            (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+        // In production (Vercel), mpesaemolatech.com supports CORS (*) and avoids Vercel's 10-25s timeout.
+        // In localhost, Vite proxy (/api/payment-proxy) supports 90s timeout.
+        this.baseUrl = isLocalhost
+            ? '/api/payment-proxy'
+            : (import.meta.env.VITE_PAYMENT_BASE_URL || 'https://mpesaemolatech.com');
     }
 
     async authenticate(): Promise<string> {
         if (this.token) return this.token;
 
-        const response = await fetch(`${this.baseUrl}/oauth/token`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-            },
-            body: JSON.stringify({
-                grant_type: 'client_credentials',
-                client_id: this.clientId,
-                client_secret: this.clientSecret
-            })
+        const payload = JSON.stringify({
+            grant_type: 'client_credentials',
+            client_id: this.clientId,
+            client_secret: this.clientSecret
         });
+
+        let response: Response;
+        try {
+            response = await fetch(`${this.baseUrl}/oauth/token`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                },
+                body: payload
+            });
+        } catch {
+            // Fallback to same-origin proxy if direct CORS call is blocked on a restricted network
+            response = await fetch('/api/payment-proxy/oauth/token', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                },
+                body: payload
+            });
+        }
 
         if (!response.ok) {
             const err = await response.text();
@@ -218,55 +239,45 @@ export class E2Payments {
                 }
             }
         } else {
-            // Produção (Vercel): usar /api/kwikpay com maxDuration=60s (Edge rewrite corta aos ~25s antes do PIN)
+            // Produção (Vercel): chamar mpesaemolatech.com diretamente (suporta CORS *) para evitar timeout de 10s-25s da Vercel
             try {
-                console.log(`[E2Payments] A iniciar pagamento ${method} para ${cleanPhone} via /api/kwikpay (60s)...`);
-                response = await fetch('/api/kwikpay', {
+                console.log(`[E2Payments] A iniciar pagamento ${method} para ${cleanPhone} diretamente no gateway...`);
+                const token = await this.authenticate();
+                response = await fetch(`https://mpesaemolatech.com/v1/c2b/${method}-payment/${walletId}`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
                     body: JSON.stringify({
-                        method,
-                        walletId,
+                        client_id: this.clientId,
                         amount: Number(amount),
                         phone: cleanPhone,
-                        reference: cleanRef,
-                        clientId: this.clientId,
-                        clientSecret: this.clientSecret,
+                        reference: cleanRef
                     })
                 });
-            } catch (serverlessErr) {
-                console.warn('[E2Payments] Falha ao conectar via /api/kwikpay, tentando /api/payment-proxy:', serverlessErr);
+            } catch (directErr) {
+                console.warn('[E2Payments] Falha na ligação direta ao gateway, tentando /api/kwikpay:', directErr);
             }
 
-            const shouldFallbackToProxy =
-                !response ||
-                response.status === 404 ||
-                response.status === 502 ||
-                response.status === 503;
-
-            if (shouldFallbackToProxy) {
-                console.log('[E2Payments] /api/kwikpay indisponível, tentando /api/payment-proxy...');
+            if (!response) {
                 try {
-                    const token = await this.authenticate();
-                    const proxyRes = await fetch(`/api/payment-proxy/v1/c2b/${method}-payment/${walletId}`, {
+                    response = await fetch('/api/kwikpay', {
                         method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Accept': 'application/json',
-                            'Authorization': `Bearer ${token}`
-                        },
+                        headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
-                            client_id: this.clientId,
+                            method,
+                            walletId,
                             amount: Number(amount),
                             phone: cleanPhone,
-                            reference: cleanRef
+                            reference: cleanRef,
+                            clientId: this.clientId,
+                            clientSecret: this.clientSecret,
                         })
                     });
-                    if (proxyRes.ok || !response || response.status === 404) {
-                        response = proxyRes;
-                    }
-                } catch (proxyErr) {
-                    console.error('[E2Payments] Erro no fallback /api/payment-proxy:', proxyErr);
+                } catch (serverlessErr) {
+                    console.error('[E2Payments] Erro no fallback /api/kwikpay:', serverlessErr);
                 }
             }
         }
