@@ -179,7 +179,11 @@ export function buildWebhookRequest(rawUrl: string): {
   return { url: rawUrl, headers: { 'Content-Type': 'application/json' } };
 }
 
-export async function getUserTokens(userEmail: string): Promise<string[]> {
+export async function getUserTokensDiag(userEmail: string): Promise<{
+  tokens: string[];
+  error: string | null;
+  supabaseHost: string | null;
+}> {
   try {
     const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
     const supabaseKey =
@@ -189,11 +193,16 @@ export async function getUserTokens(userEmail: string): Promise<string[]> {
       process.env.SUPABASE_ANON_KEY ||
       '';
 
-    if (!supabaseUrl || !supabaseKey) return [];
+    let supabaseHost: string | null = null;
+    try { supabaseHost = supabaseUrl ? new URL(supabaseUrl).host : null; } catch {}
+
+    if (!supabaseUrl || !supabaseKey) {
+      return { tokens: [], error: 'missing_supabase_env', supabaseHost };
+    }
 
     const supabase = createClient(supabaseUrl, supabaseKey);
     const cleanEmail = (userEmail || '').trim().toLowerCase();
-    if (!cleanEmail) return [];
+    if (!cleanEmail) return { tokens: [], error: 'empty_email', supabaseHost };
 
     const { data, error } = await supabase
       .from('push_subscriptions')
@@ -202,13 +211,22 @@ export async function getUserTokens(userEmail: string): Promise<string[]> {
 
     if (error) {
       console.warn('[_push] Erro ao buscar tokens de push:', error.message);
-      return [];
+      return { tokens: [], error: error.message, supabaseHost };
     }
 
-    return (data || []).map((row: any) => row.token).filter(Boolean);
+    return {
+      tokens: (data || []).map((row: any) => row.token).filter(Boolean),
+      error: null,
+      supabaseHost,
+    };
   } catch (err: any) {
     console.warn('[_push] Exceção ao buscar tokens no Supabase:', err.message || err);
-    return [];
+    return { tokens: [], error: err?.message || 'exception', supabaseHost: null };
   }
+}
+
+export async function getUserTokens(userEmail: string): Promise<string[]> {
+  const { tokens } = await getUserTokensDiag(userEmail);
+  return tokens;
 }
 

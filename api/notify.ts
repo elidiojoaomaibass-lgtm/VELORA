@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { sendPushNotificationV1, getUserTokens, checkFirebaseAdminStatus } from './_push.js';
+import { sendPushNotificationV1, getUserTokensDiag, checkFirebaseAdminStatus } from './_push.js';
 
 /**
  * Lightweight endpoint to dispatch push notifications after a successful payment.
@@ -31,8 +31,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const results: string[] = [];
 
     // 1. Firebase Cloud Messaging (FCM) Push Notifications
+    let tokenDiag: { error: string | null; supabaseHost: string | null } = { error: null, supabaseHost: null };
     try {
-      const tokens = await getUserTokens(email);
+      const { tokens, error: tokErr, supabaseHost } = await getUserTokensDiag(email);
+      tokenDiag = { error: tokErr, supabaseHost };
 
       if (tokens && tokens.length > 0) {
         const val = Number(amount || 0).toLocaleString('pt-PT');
@@ -53,7 +55,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ).length;
         results.push(`FCM: ${successCount}/${tokens.length} dispositivo(s) notificado(s).`);
       } else {
-        results.push('FCM: Nenhum token de push encontrado para esta conta.');
+        results.push(
+          tokErr
+            ? `FCM: Erro ao ler tokens (${tokErr}) em ${supabaseHost || 'unknown'}.`
+            : `FCM: Nenhum token de push encontrado para esta conta em ${supabaseHost || 'unknown'}.`
+        );
       }
     } catch (err: any) {
       console.error('Erro FCM:', err.message || err);
@@ -61,7 +67,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const fb = await checkFirebaseAdminStatus();
-    return res.status(200).json({ success: true, results, firebase: fb });
+    return res.status(200).json({ success: true, results, firebase: fb, tokenDiag });
   } catch (error: any) {
     console.error('Erro no /api/notify:', error);
     return res.status(500).json({ error: error.message || 'Erro interno.' });
