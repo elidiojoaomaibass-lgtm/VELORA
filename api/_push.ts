@@ -1,6 +1,20 @@
 import { GoogleAuth } from 'google-auth-library';
 import { createClient } from '@supabase/supabase-js';
 
+export function getCleanSupabaseConfig(): { url: string; anonKey: string; serviceKey: string } {
+  const cleanVal = (v?: string) => (v || '').replace(/[\r\n'"]/g, '').trim();
+  const rawUrl = cleanVal(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL);
+  let url = rawUrl.replace(/\/+$/, '');
+  try {
+    if (rawUrl) url = new URL(rawUrl).origin;
+  } catch {}
+  const anonKey = cleanVal(process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY);
+  const serviceKey = cleanVal(
+    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_SERVICE_ROLE_KEY
+  ) || anonKey;
+  return { url, anonKey, serviceKey };
+}
+
 const getProjectId = () =>
   process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID || 'evolux-b9300';
 
@@ -148,11 +162,7 @@ export async function sendPushNotificationV1(
       console.warn(`[_push] Falha ao enviar FCM v1 (${res.status}):`, errorText);
       if (res.status === 404 || errorText.includes('UNREGISTERED')) {
         try {
-          const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
-          const supabaseKey =
-            process.env.SUPABASE_SERVICE_ROLE_KEY ||
-            process.env.VITE_SUPABASE_SERVICE_ROLE_KEY ||
-            '';
+          const { url: supabaseUrl, serviceKey: supabaseKey } = getCleanSupabaseConfig();
           if (supabaseUrl && supabaseKey) {
             const sb = createClient(supabaseUrl, supabaseKey);
             await sb.from('push_subscriptions').delete().eq('token', token);
@@ -185,13 +195,7 @@ export async function getUserTokensDiag(userEmail: string): Promise<{
   supabaseHost: string | null;
 }> {
   try {
-    const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
-    const supabaseKey =
-      process.env.SUPABASE_SERVICE_ROLE_KEY ||
-      process.env.VITE_SUPABASE_SERVICE_ROLE_KEY ||
-      process.env.VITE_SUPABASE_ANON_KEY ||
-      process.env.SUPABASE_ANON_KEY ||
-      '';
+    const { url: supabaseUrl, serviceKey: supabaseKey } = getCleanSupabaseConfig();
 
     let supabaseHost: string | null = null;
     try { supabaseHost = supabaseUrl ? new URL(supabaseUrl).host : null; } catch {}

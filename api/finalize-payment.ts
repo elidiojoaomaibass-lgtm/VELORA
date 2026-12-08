@@ -1,13 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
-import { sendPushNotificationV1, getUserTokens, buildWebhookRequest, checkFirebaseAdminStatus } from './_push.js';
+import { sendPushNotificationV1, getUserTokens, buildWebhookRequest, checkFirebaseAdminStatus, getCleanSupabaseConfig } from './_push.js';
 
-const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
-const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '';
-const supabaseServiceKey =
-  process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.VITE_SUPABASE_SERVICE_ROLE_KEY ||
-  supabaseAnonKey;
+const { url: supabaseUrl, anonKey: supabaseAnonKey, serviceKey: supabaseServiceKey } = getCleanSupabaseConfig();
 
 const paymentClientId = process.env.VITE_PAYMENT_CLIENT_ID || process.env.PAYMENT_CLIENT_ID || '';
 const paymentClientSecret = process.env.VITE_PAYMENT_CLIENT_SECRET || process.env.PAYMENT_CLIENT_SECRET || '';

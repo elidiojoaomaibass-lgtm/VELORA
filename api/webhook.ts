@@ -1,7 +1,7 @@
 // Enable CORS for any origin (adjust as needed)
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
-import { sendPushNotificationV1, getUserTokens, buildWebhookRequest } from './_push.js';
+import { sendPushNotificationV1, getUserTokens, buildWebhookRequest, getCleanSupabaseConfig } from './_push.js';
 
 export const config = {
   api: {
@@ -11,10 +11,7 @@ export const config = {
 };
 
 
-const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
-const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '';
-// Usar service_role para contornar RLS e garantir que todas as vendas são gravadas
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_SERVICE_ROLE_KEY || supabaseAnonKey;
+const { url: supabaseUrl, anonKey: supabaseAnonKey, serviceKey: supabaseServiceKey } = getCleanSupabaseConfig();
 const globalLowtrakApiKey = process.env.VITE_LOWTRAK_API_KEY || process.env.LOWTRAK_API_KEY || '';
 const lowtrackEndpoint = process.env.VITE_LOWTRAK_ENDPOINT || process.env.LOWTRAK_ENDPOINT || 'https://lowtrack.com.br/api/webhook';
 const defaultMerchantWebhookUrl = process.env.VITE_MERCHANT_WEBHOOK_URL || '';
