@@ -67,24 +67,34 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     console.log('Webhook Received:', JSON.stringify(payload, null, 2));
 
-    // Webhook structure support + fallback for other formats
-    // The gateway may send: { txid, status, reference, amount, phone, ... }
-    // or its own emola/mpesa response format
-    const rawStatus = payload.status || payload.event || payload.output_ResponseCode || '';
+    // VendusPay webhook support (payload.type === 'PAYMENT.SUCCESS' | 'PAYMENT.FAILED' | 'PAYMENT.PENDING', payload.data)
+    const vpData = payload?.data && typeof payload.data === 'object' ? payload.data : null;
+    if (payload?.type === 'PAYMENT.PENDING') {
+      return res.status(200).json({ message: 'Pending event acknowledged' });
+    }
+
+    const rawStatus = payload.status || payload.event || payload.type || vpData?.status || '';
     const status = String(rawStatus).toLowerCase();
-    const transaction_id = payload.txid || payload.transaction_id || payload.id || payload.transactionId || payload.reference;
-    const reference = payload.reference || transaction_id;
-    const amount = payload.valor_bruto || payload.amount || payload.valor;
-    const phone = payload.pagador || payload.phone || payload.msisdn;
+    const transaction_id =
+      vpData?.partner_transaction_id ||
+      vpData?.transaction_id ||
+      payload.txid ||
+      payload.transaction_id ||
+      payload.id ||
+      payload.transactionId ||
+      payload.reference;
+    const reference = payload.reference || vpData?.transaction_id || transaction_id;
+    const amount = payload.valor_bruto || payload.amount || payload.valor || vpData?.amount;
+    const phone = payload.pagador || payload.phone || payload.msisdn || vpData?.client_account_number;
     const customerName = payload.nome_pagador || payload.customerName || payload.name || 'Cliente';
-    const rawMethod = payload.canal || payload.method || payload.provider || '';
+    const rawMethod = payload.canal || payload.method || payload.provider || vpData?.payment_method || '';
     const method = rawMethod === 'emola' ? 'e-Mola' : (rawMethod === 'mpesa' ? 'M-Pesa' : rawMethod);
 
     if (!transaction_id) {
       return res.status(400).setHeader('Access-Control-Allow-Origin', '*').json({ error: 'Missing txid / transaction_id' });
     }
 
-    // Detect success from multiple possible gateway response shapes
+    // Detect success from VendusPay or custom webhook formats
     const isSuccess = (
       status === 'success' ||
       status === 'payment.success' ||
@@ -92,14 +102,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       status === 'concluído' ||
       status === 'concluido' ||
       status === 'approved' ||
-      status === 'confirmed' ||
-      status === 'ins-0' ||
-      status === '0' ||
-      payload.output_ResponseCode === 'INS-0' ||
-      payload.output_ResponseCode === '0' ||
-      payload.emola_response === 'success' ||
-      payload.mpesa_response === 'success' ||
-      payload.output_TransactionID !== undefined // gateway returned a transaction ID = success
+      status === 'confirmed'
     );
     const finalStatus = isSuccess ? 'Concluído' : 'Falhou';
 

@@ -196,7 +196,7 @@ function apiSettingsDevPlugin(env: Record<string, string>) {
         '/api/transaction-status',
         '/api/notify',
         '/api/notify-ext',
-        '/api/kwikpay',
+        '/api/venduspay',
       ];
       Object.assign(process.env, env);
       server.middlewares.use(async (req: any, res: any, next: any) => {
@@ -275,20 +275,6 @@ export default defineConfig(({ mode }) => {
           target: 'https://lowtrack.com.br',
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/api\/lowtrack-proxy/, '/sales')
-        },
-        '/api/kwikpay-proxy': {
-          target: 'https://mpesaemolatech.com',
-          changeOrigin: true,
-          secure: false,
-          rewrite: (path) => path.replace(/^\/api\/kwikpay-proxy/, '')
-        },
-        '/api/payment-proxy': {
-          target: 'https://mpesaemolatech.com',
-          changeOrigin: true,
-          secure: false,
-          timeout: 90000,
-          proxyTimeout: 90000,
-          rewrite: (path) => path.replace(/^\/api\/payment-proxy/, '')
         }
       }
     },

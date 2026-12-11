@@ -29,7 +29,10 @@ const ERROR_DESCRIPTIONS: Record<string, string> = {
 };
 
 async function getAccessToken(clientId: string, clientSecret: string): Promise<string> {
-  const oauthUrl = process.env.PAYMENT_OAUTH_URL || 'https://mpesaemolatech.com/oauth/token';
+  const oauthUrl = process.env.PAYMENT_OAUTH_URL || '';
+  if (!oauthUrl) {
+    throw new Error('Gateway B2C não configurado (PAYMENT_OAUTH_URL em falta).');
+  }
   const tokenRes = await fetch(oauthUrl, {
     method: 'POST',
     headers: {
@@ -81,7 +84,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const query = req.query || {};
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
     const action = (query.action as string) || body.action || (req.method === 'GET' ? 'balance' : 'payout');
-    const apiBaseUrl = (process.env.PAYMENT_API_BASE_URL || 'https://mpesaemolatech.com/v1').replace(/\/$/, '');
+    const apiBaseUrl = (process.env.PAYMENT_API_BASE_URL || '').replace(/\/$/, '');
+    if (!apiBaseUrl) {
+      return res.status(503).json({ error: 'Gateway B2C não configurado (PAYMENT_API_BASE_URL em falta).' });
+    }
 
     // ── 1. CONSULTAR CARTEIRA / SALDO (POST /v1/wallets/mpesa/get/{walletId}) ──
     if (action === 'balance') {

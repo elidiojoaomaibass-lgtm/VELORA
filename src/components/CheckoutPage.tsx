@@ -11,7 +11,7 @@ import { useState, useEffect } from 'react';
 import { cn } from '../lib/utils';
 import { useTransactionsStore, mapSupabaseProduct } from '../lib/store';
 import { supabase } from '../lib/supabase';
-import { E2Payments } from '../lib/e2payments';
+import { VendusPayClient } from '../lib/venduspay';
 import { getActiveUserEmail } from '../lib/userSettings';
 
 import { Logo } from './Logo';
@@ -252,20 +252,11 @@ export const CheckoutPage = () => {
         }
 
         try {
-            const e2p = new E2Payments();
-            const rawWalletId = method === 'mpesa'
-                ? (import.meta.env.VITE_PAYMENT_WALLET_MPESA || import.meta.env.VITE_PAYMENT_WALLET_ID || import.meta.env.VITE_KWIKPAY_WALLET_ID || import.meta.env.VITE_E2_WALLET_MPESA || '807267')
-                : (import.meta.env.VITE_PAYMENT_WALLET_EMOLA || import.meta.env.VITE_PAYMENT_WALLET_ID || import.meta.env.VITE_KWIKPAY_WALLET_ID || import.meta.env.VITE_E2_WALLET_EMOLA || '257096');
-            const walletId = rawWalletId === '891ae33d-664c-4715-abb1-008688662a03'
-                ? (method === 'mpesa' ? '807267' : '257096')
-                : rawWalletId;
-
-            const result = await e2p.c2bPayment(
+            const vendus = new VendusPayClient();
+            const result = await vendus.createPushPayment(
                 method,
-                walletId,
                 product.price,
-                sanitizedPaymentPhone,
-                reference
+                sanitizedPaymentPhone
             );
 
             const markTxFailed = (reason: string) => {
@@ -294,11 +285,29 @@ export const CheckoutPage = () => {
                 setErrorMessage(null); // Clear any error
                 setPendingMessage(result.message || 'A aguardar confirmação no telemóvel. Por favor, introduza o seu PIN...');
                 
-                // Poll via endpoint server-side (evita RLS que bloqueia leituras anonimas)
+                // Poll VendusPay status + local transaction-status every 2.5s
                 let attempts = 0;
                 const pollInterval = setInterval(async () => {
                     attempts++;
                     try {
+                        if (result.partnerTransactionId) {
+                            const vpStatus = await vendus.checkStatus(result.partnerTransactionId);
+                            if (vpStatus.status === 'SUCCESS') {
+                                clearInterval(pollInterval);
+                                setPendingMessage(null);
+                                finalizeAndRedirect();
+                                return;
+                            } else if (vpStatus.status === 'FAILED') {
+                                clearInterval(pollInterval);
+                                setPendingMessage(null);
+                                const failMsg = vpStatus.failureReason || 'Pagamento não concluído. Tente novamente.';
+                                markTxFailed(failMsg);
+                                setErrorMessage(failMsg);
+                                setStatus('idle');
+                                return;
+                            }
+                        }
+
                         const pollRes = await fetch(`/api/transaction-status?id=${encodeURIComponent(currentTxId)}`);
                         if (pollRes.ok) {
                             const { status: txStatus, failureReason } = await pollRes.json();
@@ -337,7 +346,7 @@ export const CheckoutPage = () => {
                             setStatus('idle');
                         }
                     }
-                }, 2000);
+                }, 2500);
                 
                 return; // Do not proceed to finalize immediately!
             } else {

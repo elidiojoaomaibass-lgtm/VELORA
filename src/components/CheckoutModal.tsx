@@ -10,7 +10,7 @@ import { useState, useEffect } from 'react';
 import { cn } from '../lib/utils';
 
 import { useTransactionsStore, useProductsStore, type Product } from '../lib/store';
-import { E2Payments } from '../lib/e2payments';
+import { VendusPayClient } from '../lib/venduspay';
 import { getActiveUserEmail } from '../lib/userSettings';
 import { Logo } from './Logo';
 import { CountdownBanner } from './CountdownBanner';
@@ -133,20 +133,11 @@ export const CheckoutModal = ({ product, isOpen, onClose }: CheckoutModalProps) 
         }
 
         try {
-            const e2p = new E2Payments();
-            const rawWalletId = method === 'mpesa'
-                ? (import.meta.env.VITE_PAYMENT_WALLET_MPESA || import.meta.env.VITE_PAYMENT_WALLET_ID || import.meta.env.VITE_KWIKPAY_WALLET_ID || import.meta.env.VITE_E2_WALLET_MPESA || '807267')
-                : (import.meta.env.VITE_PAYMENT_WALLET_EMOLA || import.meta.env.VITE_PAYMENT_WALLET_ID || import.meta.env.VITE_KWIKPAY_WALLET_ID || import.meta.env.VITE_E2_WALLET_EMOLA || '257096');
-            const walletId = rawWalletId === '891ae33d-664c-4715-abb1-008688662a03'
-                ? (method === 'mpesa' ? '807267' : '257096')
-                : rawWalletId;
-
-            const result = await e2p.c2bPayment(
+            const vendus = new VendusPayClient();
+            const result = await vendus.createPushPayment(
                 method,
-                walletId,
                 product.price,
-                sanitizedPaymentPhone,
-                reference
+                sanitizedPaymentPhone
             );
 
             const finalizeModalSale = async () => {
@@ -241,6 +232,22 @@ export const CheckoutModal = ({ product, isOpen, onClose }: CheckoutModalProps) 
                 const pollInterval = setInterval(async () => {
                     attempts++;
                     try {
+                        if (result.partnerTransactionId) {
+                            const vpStatus = await vendus.checkStatus(result.partnerTransactionId);
+                            if (vpStatus.status === 'SUCCESS') {
+                                clearInterval(pollInterval);
+                                await finalizeModalSale();
+                                return;
+                            } else if (vpStatus.status === 'FAILED') {
+                                clearInterval(pollInterval);
+                                const failMsg = vpStatus.failureReason || 'Pagamento não concluído. Tente novamente.';
+                                markModalTxFailed(failMsg);
+                                setErrorMessage(failMsg);
+                                setStatus('idle');
+                                return;
+                            }
+                        }
+
                         const pollRes = await fetch(`/api/transaction-status?id=${encodeURIComponent(currentTxId)}`);
                         if (pollRes.ok) {
                             const { status: txStatus, failureReason } = await pollRes.json();
@@ -274,7 +281,7 @@ export const CheckoutModal = ({ product, isOpen, onClose }: CheckoutModalProps) 
                             setStatus('idle');
                         }
                     }
-                }, 2000);
+                }, 2500);
                 return;
             }
 
