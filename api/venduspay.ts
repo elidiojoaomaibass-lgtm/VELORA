@@ -5,7 +5,7 @@ const VENDUSPAY_BASE_URL =
 
 function getVendusHeaders(): Record<string, string> {
   const apiKey = (process.env.VENDUSPAY_API_KEY || '').trim();
-  const clientId = (process.env.VENDUSPAY_CLIENT_ID || '').trim();
+  const clientId = (process.env.VENDUSPAY_CLIENT_ID || '260000486').trim();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     Accept: 'application/json',
@@ -109,8 +109,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       transaction_type: 'C2B',
       client_account_number: cleanPhone,
     };
-    if (store_account_number) {
-      payload.store_account_number = String(store_account_number);
+    const targetStoreAccount = store_account_number || (process.env.VENDUSPAY_STORE_ACCOUNT_NUMBER || '').trim();
+    if (targetStoreAccount) {
+      payload.store_account_number = String(targetStoreAccount);
     }
 
     const paymentRes = await fetch(`${VENDUSPAY_BASE_URL}/payments`, {
