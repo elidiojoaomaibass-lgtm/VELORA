@@ -28,7 +28,7 @@ function httpsRequestRaw(
         method: options.method,
         headers: options.headers,
         family: 4,
-        timeout: options.timeoutMs ?? 30000,
+        timeout: options.timeoutMs ?? 60000,
       },
       (resp) => {
         const chunks: Buffer[] = [];
@@ -154,17 +154,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // GET /api/pagaja?reference=XXX -> checks confirmed orders via GET /api/v1/orders
     if (req.method === 'GET') {
       const reference = String(req.query.reference || '').trim();
-      if (!reference) {
-        return res.status(400).json({ success: false, error: 'reference é obrigatório.' });
+      const phoneFilter = String(req.query.phone || '').replace(/\D/g, '').slice(-9);
+      const amountFilter = req.query.amount ? Number(req.query.amount) : null;
+      const sinceFilter = String(req.query.since || '').trim();
+      if (!reference && !phoneFilter) {
+        return res.status(400).json({ success: false, error: 'reference ou phone é obrigatório.' });
       }
-      const orderRes = await pagajaFetch('/api/v1/orders?limit=50', { method: 'GET' });
+      const queryPath = sinceFilter
+        ? `/api/v1/orders?limit=100&since=${encodeURIComponent(sinceFilter)}`
+        : '/api/v1/orders?limit=100';
+      const orderRes = await pagajaFetch(queryPath, { method: 'GET' });
       let orderData: any = {};
       try { orderData = orderRes.text ? JSON.parse(orderRes.text) : {}; } catch {}
       if (orderRes.status < 200 || orderRes.status >= 300 || orderData?.success === false) {
         return res.status(orderRes.status).json(orderData);
       }
       const orders: any[] = Array.isArray(orderData?.orders) ? orderData.orders : [];
-      const found = orders.find((o) => String(o?.id || '') === reference);
+      const found = orders.find((o) => {
+        if (reference && String(o?.id || '') === reference) return true;
+        if (!reference && phoneFilter) {
+          const oPhone = String(o?.customer?.phone || '').replace(/\D/g, '').slice(-9);
+          const oAmount = Number(o?.amount || 0);
+          return oPhone === phoneFilter && (amountFilter === null || oAmount === amountFilter);
+        }
+        return false;
+      });
       return res.status(200).json({
         success: true,
         paid: Boolean(found && String(found.status || '').toLowerCase() === 'paid'),

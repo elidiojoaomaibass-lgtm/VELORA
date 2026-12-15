@@ -305,13 +305,18 @@ export const CheckoutPage = () => {
                 setErrorMessage(null); // Clear any error
                 setPendingMessage(result.message || 'A aguardar confirmação no telemóvel. Por favor, introduza o seu PIN...');
                 
-                // Poll local transaction-status every 2.5s
+                // Poll PagaJa orders + local transaction-status every 3s for up to 4 minutes (80 attempts)
+                const chargeStartedIso = new Date(Date.now() - 15000).toISOString();
                 let attempts = 0;
                 const pollInterval = setInterval(async () => {
                     attempts++;
                     try {
-                        if (result.reference) {
-                            const isPaid = await pagaja.checkOrderPaid(result.reference);
+                        if (result.reference || sanitizedPaymentPhone) {
+                            const isPaid = await pagaja.checkOrderPaid(result.reference, {
+                                phone: sanitizedPaymentPhone,
+                                amount: product.price,
+                                since: chargeStartedIso,
+                            });
                             if (isPaid) {
                                 clearInterval(pollInterval);
                                 setPendingMessage(null);
@@ -331,7 +336,7 @@ export const CheckoutPage = () => {
                                 setPendingMessage(null);
                                 setErrorMessage(failureReason || 'Pagamento não concluído (PIN incorreto, saldo insuficiente ou cancelado). Tente novamente.');
                                 setStatus('idle');
-                            } else if (attempts > 45) {
+                            } else if (attempts > 80) {
                                 clearInterval(pollInterval);
                                 setPendingMessage(null);
                                 const timeoutMsg = 'Tempo esgotado. Não confirmou o PIN no telemóvel a tempo. Tente novamente.';
@@ -339,7 +344,7 @@ export const CheckoutPage = () => {
                                 setErrorMessage(timeoutMsg);
                                 setStatus('idle');
                             }
-                        } else if (attempts > 45) {
+                        } else if (attempts > 80) {
                             clearInterval(pollInterval);
                             setPendingMessage(null);
                             const timeoutMsg = 'Tempo de espera esgotado. Verifique o seu telemóvel e tente novamente.';
@@ -348,7 +353,7 @@ export const CheckoutPage = () => {
                             setStatus('idle');
                         }
                     } catch {
-                        if (attempts > 45) {
+                        if (attempts > 80) {
                             clearInterval(pollInterval);
                             setPendingMessage(null);
                             const timeoutMsg = 'Tempo de espera esgotado. Tente novamente.';
@@ -357,7 +362,7 @@ export const CheckoutPage = () => {
                             setStatus('idle');
                         }
                     }
-                }, 2500);
+                }, 3000);
                 
                 return; // Do not proceed to finalize immediately!
             } else {

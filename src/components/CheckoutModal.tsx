@@ -236,12 +236,17 @@ export const CheckoutModal = ({ product, isOpen, onClose }: CheckoutModalProps) 
             };
 
             if (result.pending) {
+                const chargeStartedIso = new Date(Date.now() - 15000).toISOString();
                 let attempts = 0;
                 const pollInterval = setInterval(async () => {
                     attempts++;
                     try {
-                        if (result.reference) {
-                            const isPaid = await pagaja.checkOrderPaid(result.reference);
+                        if (result.reference || sanitizedPaymentPhone) {
+                            const isPaid = await pagaja.checkOrderPaid(result.reference, {
+                                phone: sanitizedPaymentPhone,
+                                amount: product.price,
+                                since: chargeStartedIso,
+                            });
                             if (isPaid) {
                                 clearInterval(pollInterval);
                                 await finalizeModalSale();
@@ -258,14 +263,14 @@ export const CheckoutModal = ({ product, isOpen, onClose }: CheckoutModalProps) 
                                 clearInterval(pollInterval);
                                 setErrorMessage(failureReason || 'Pagamento não concluído (PIN incorreto, saldo insuficiente ou cancelado). Tente novamente.');
                                 setStatus('idle');
-                            } else if (attempts > 45) {
+                            } else if (attempts > 80) {
                                 clearInterval(pollInterval);
                                 const timeoutMsg = 'Tempo esgotado. Não confirmou o PIN no telemóvel a tempo. Tente novamente.';
                                 markModalTxFailed(timeoutMsg);
                                 setErrorMessage(timeoutMsg);
                                 setStatus('idle');
                             }
-                        } else if (attempts > 45) {
+                        } else if (attempts > 80) {
                             clearInterval(pollInterval);
                             const timeoutMsg = 'Tempo de espera esgotado. Tente novamente.';
                             markModalTxFailed(timeoutMsg);
@@ -273,7 +278,7 @@ export const CheckoutModal = ({ product, isOpen, onClose }: CheckoutModalProps) 
                             setStatus('idle');
                         }
                     } catch {
-                        if (attempts > 45) {
+                        if (attempts > 80) {
                             clearInterval(pollInterval);
                             const timeoutMsg = 'Tempo de espera esgotado. Tente novamente.';
                             markModalTxFailed(timeoutMsg);
@@ -281,7 +286,7 @@ export const CheckoutModal = ({ product, isOpen, onClose }: CheckoutModalProps) 
                             setStatus('idle');
                         }
                     }
-                }, 2500);
+                }, 3000);
                 return;
             }
 

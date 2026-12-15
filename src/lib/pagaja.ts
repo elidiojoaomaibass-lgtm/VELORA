@@ -39,7 +39,18 @@ export class PagaJaClient {
 
     const data: any = await res.json().catch(() => ({}));
     if (!res.ok || data?.success === false) {
-      throw new Error(data?.error || data?.message || 'Erro ao iniciar cobrança na PagaJa.');
+      const errMsg = String(data?.error || data?.message || '');
+      // If PagaJa took >60s on POST /charges, the PIN prompt may still have been sent; switch to polling by phone+amount
+      if (res.status === 504 || errMsg.toLowerCase().includes('timeout') || errMsg.toLowerCase().includes('etimedout')) {
+        return {
+          success: true,
+          pending: true,
+          reference: '',
+          status: 'pending',
+          message: 'Pedido enviado. A aguardar confirmação no telemóvel...',
+        };
+      }
+      throw new Error(errMsg || 'Erro ao iniciar cobrança na PagaJa.');
     }
 
     const charge = data?.data || {};
@@ -60,10 +71,18 @@ export class PagaJaClient {
     };
   }
 
-  async checkOrderPaid(reference: string): Promise<boolean> {
-    if (!reference) return false;
+  async checkOrderPaid(
+    reference: string,
+    fallback?: { phone?: string; amount?: number; since?: string }
+  ): Promise<boolean> {
+    if (!reference && !fallback?.phone) return false;
     try {
-      const res = await fetch(`/api/pagaja?reference=${encodeURIComponent(reference)}`);
+      const params = new URLSearchParams();
+      if (reference) params.set('reference', reference);
+      if (fallback?.phone) params.set('phone', fallback.phone);
+      if (fallback?.amount) params.set('amount', String(fallback.amount));
+      if (fallback?.since) params.set('since', fallback.since);
+      const res = await fetch(`/api/pagaja?${params.toString()}`);
       if (!res.ok) return false;
       const data: any = await res.json().catch(() => ({}));
       return Boolean(data?.paid);
