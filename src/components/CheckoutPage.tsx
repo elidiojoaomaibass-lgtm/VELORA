@@ -258,7 +258,7 @@ export const CheckoutPage = () => {
                 amount: product.price,
                 phone: sanitizedPaymentPhone,
                 customerName: name || 'Cliente',
-                customerEmail: email || activeMerchantEmail || 'cliente@velora.mz',
+                customerEmail: activeMerchantEmail || 'cliente@velora.mz',
                 description: `Compra: ${product.name}`,
             });
 
