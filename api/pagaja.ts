@@ -52,7 +52,7 @@ async function pagajaFetch(path: string, init: RequestInit = {}): Promise<Respon
     },
   });
 
-  if (res.status === 401 && !process.env.PAGAJA_ACCESS_TOKEN) {
+  if (res.status === 401 && process.env.PAGAJA_CLIENT_ID && process.env.PAGAJA_CLIENT_SECRET) {
     const freshToken = await getPagaJaAccessToken(true);
     res = await fetch(`${PAGAJA_BASE_URL}${path}`, {
       ...init,
