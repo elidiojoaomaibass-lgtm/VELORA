@@ -10,7 +10,6 @@ import { useState, useEffect } from 'react';
 import { cn } from '../lib/utils';
 
 import { useTransactionsStore, useProductsStore, type Product } from '../lib/store';
-import { VendusPayClient } from '../lib/venduspay';
 import { getActiveUserEmail } from '../lib/userSettings';
 import { Logo } from './Logo';
 import { CountdownBanner } from './CountdownBanner';
@@ -133,11 +132,8 @@ export const CheckoutModal = ({ product, isOpen, onClose }: CheckoutModalProps) 
         }
 
         try {
-            const vendus = new VendusPayClient();
-            const result = await vendus.createPushPayment(
-                method,
-                product.price,
-                sanitizedPaymentPhone
+            const result = await Promise.reject<{ pending?: boolean; message?: string }>(
+                new Error('Nenhum gateway de pagamento configurado no momento.')
             );
 
             const finalizeModalSale = async () => {
@@ -232,22 +228,6 @@ export const CheckoutModal = ({ product, isOpen, onClose }: CheckoutModalProps) 
                 const pollInterval = setInterval(async () => {
                     attempts++;
                     try {
-                        if (result.partnerTransactionId) {
-                            const vpStatus = await vendus.checkStatus(result.partnerTransactionId);
-                            if (vpStatus.status === 'SUCCESS') {
-                                clearInterval(pollInterval);
-                                await finalizeModalSale();
-                                return;
-                            } else if (vpStatus.status === 'FAILED') {
-                                clearInterval(pollInterval);
-                                const failMsg = vpStatus.failureReason || 'Pagamento não concluído. Tente novamente.';
-                                markModalTxFailed(failMsg);
-                                setErrorMessage(failMsg);
-                                setStatus('idle');
-                                return;
-                            }
-                        }
-
                         const pollRes = await fetch(`/api/transaction-status?id=${encodeURIComponent(currentTxId)}`);
                         if (pollRes.ok) {
                             const { status: txStatus, failureReason } = await pollRes.json();

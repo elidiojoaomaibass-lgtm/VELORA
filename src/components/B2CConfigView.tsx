@@ -465,7 +465,7 @@ export const B2CConfigView = () => {
                                                 type={showSecret ? 'text' : 'password'}
                                                 value={clientSecret}
                                                 onChange={e => setClientSecret(e.target.value)}
-                                                placeholder="ZnET0WBSivZ7AGVJbG95N0xqirzCA7krS36ZAB7Q"
+                                                placeholder="seu_client_secret"
                                                 className="w-full bg-white/[0.04] border border-white/[0.09] rounded-xl px-4 py-3 text-sm text-white placeholder-white/20 font-mono focus:outline-none focus:border-slate-500/60 focus:ring-1 focus:ring-slate-500/25 transition-all pr-20"
                                             />
                                             <div className="absolute right-2 flex gap-1">

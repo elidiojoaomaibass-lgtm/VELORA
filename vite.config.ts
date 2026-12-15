@@ -196,7 +196,6 @@ function apiSettingsDevPlugin(env: Record<string, string>) {
         '/api/transaction-status',
         '/api/notify',
         '/api/notify-ext',
-        '/api/venduspay',
       ];
       Object.assign(process.env, env);
       server.middlewares.use(async (req: any, res: any, next: any) => {

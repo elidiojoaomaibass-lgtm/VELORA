@@ -67,34 +67,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     console.log('Webhook Received:', JSON.stringify(payload, null, 2));
 
-    // VendusPay webhook support (payload.type === 'PAYMENT.SUCCESS' | 'PAYMENT.FAILED' | 'PAYMENT.PENDING', payload.data)
-    const vpData = payload?.data && typeof payload.data === 'object' ? payload.data : null;
-    if (payload?.type === 'PAYMENT.PENDING') {
-      return res.status(200).json({ message: 'Pending event acknowledged' });
-    }
-
-    const rawStatus = payload.status || payload.event || payload.type || vpData?.status || '';
+    const rawStatus = payload.status || payload.event || '';
     const status = String(rawStatus).toLowerCase();
     const transaction_id =
-      vpData?.partner_transaction_id ||
-      vpData?.transaction_id ||
       payload.txid ||
       payload.transaction_id ||
       payload.id ||
       payload.transactionId ||
       payload.reference;
-    const reference = payload.reference || vpData?.transaction_id || transaction_id;
-    const amount = payload.valor_bruto || payload.amount || payload.valor || vpData?.amount;
-    const phone = payload.pagador || payload.phone || payload.msisdn || vpData?.client_account_number;
+    const reference = payload.reference || transaction_id;
+    const amount = payload.valor_bruto || payload.amount || payload.valor;
+    const phone = payload.pagador || payload.phone || payload.msisdn;
     const customerName = payload.nome_pagador || payload.customerName || payload.name || 'Cliente';
-    const rawMethod = payload.canal || payload.method || payload.provider || vpData?.payment_method || '';
+    const rawMethod = payload.canal || payload.method || payload.provider || '';
     const method = rawMethod === 'emola' ? 'e-Mola' : (rawMethod === 'mpesa' ? 'M-Pesa' : rawMethod);
 
     if (!transaction_id) {
       return res.status(400).setHeader('Access-Control-Allow-Origin', '*').json({ error: 'Missing txid / transaction_id' });
     }
 
-    // Detect success from VendusPay or custom webhook formats
+    // Detect success from webhook payload
     const isSuccess = (
       status === 'success' ||
       status === 'payment.success' ||

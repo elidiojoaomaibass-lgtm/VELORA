@@ -11,7 +11,6 @@ import { useState, useEffect } from 'react';
 import { cn } from '../lib/utils';
 import { useTransactionsStore, mapSupabaseProduct } from '../lib/store';
 import { supabase } from '../lib/supabase';
-import { VendusPayClient } from '../lib/venduspay';
 import { getActiveUserEmail } from '../lib/userSettings';
 
 import { Logo } from './Logo';
@@ -252,11 +251,8 @@ export const CheckoutPage = () => {
         }
 
         try {
-            const vendus = new VendusPayClient();
-            const result = await vendus.createPushPayment(
-                method,
-                product.price,
-                sanitizedPaymentPhone
+            const result = await Promise.reject<{ pending?: boolean; message?: string }>(
+                new Error('Nenhum gateway de pagamento configurado no momento.')
             );
 
             const markTxFailed = (reason: string) => {
@@ -285,29 +281,11 @@ export const CheckoutPage = () => {
                 setErrorMessage(null); // Clear any error
                 setPendingMessage(result.message || 'A aguardar confirmação no telemóvel. Por favor, introduza o seu PIN...');
                 
-                // Poll VendusPay status + local transaction-status every 2.5s
+                // Poll local transaction-status every 2.5s
                 let attempts = 0;
                 const pollInterval = setInterval(async () => {
                     attempts++;
                     try {
-                        if (result.partnerTransactionId) {
-                            const vpStatus = await vendus.checkStatus(result.partnerTransactionId);
-                            if (vpStatus.status === 'SUCCESS') {
-                                clearInterval(pollInterval);
-                                setPendingMessage(null);
-                                finalizeAndRedirect();
-                                return;
-                            } else if (vpStatus.status === 'FAILED') {
-                                clearInterval(pollInterval);
-                                setPendingMessage(null);
-                                const failMsg = vpStatus.failureReason || 'Pagamento não concluído. Tente novamente.';
-                                markTxFailed(failMsg);
-                                setErrorMessage(failMsg);
-                                setStatus('idle');
-                                return;
-                            }
-                        }
-
                         const pollRes = await fetch(`/api/transaction-status?id=${encodeURIComponent(currentTxId)}`);
                         if (pollRes.ok) {
                             const { status: txStatus, failureReason } = await pollRes.json();

@@ -26,7 +26,7 @@ export const DocumentacaoView = () => {
 
     // â”€â”€ Credenciais KwikPay â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     const CLIENT_ID     = import.meta.env.VITE_KWIKPAY_CLIENT_ID || import.meta.env.VITE_E2_CLIENT_ID || '11';
-    const CLIENT_SECRET = import.meta.env.VITE_KWIKPAY_CLIENT_SECRET || import.meta.env.VITE_E2_CLIENT_SECRET || 'ZnET0WBSivZ7AGVJbG95N0xqirzCA7krS36ZAB7Q';
+    const CLIENT_SECRET = import.meta.env.VITE_KWIKPAY_CLIENT_SECRET || import.meta.env.VITE_E2_CLIENT_SECRET || '';
     const WALLET_UUID   = import.meta.env.VITE_KWIKPAY_WALLET_ID || import.meta.env.VITE_E2_WALLET_MPESA || '891ae33d-664c-4715-abb1-008688662a03';
     const PHONE         = '856195186'; // Joao Maibass
     const BASE          = 'https://kwikpay.web.tr';
