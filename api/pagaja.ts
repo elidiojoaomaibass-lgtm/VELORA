@@ -28,7 +28,7 @@ function httpsRequestRaw(
         method: options.method,
         headers: options.headers,
         family: 4,
-        timeout: options.timeoutMs ?? 60000,
+        timeout: options.timeoutMs ?? 120000,
       },
       (resp) => {
         const chunks: Buffer[] = [];

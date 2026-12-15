@@ -263,14 +263,14 @@ export const CheckoutModal = ({ product, isOpen, onClose }: CheckoutModalProps) 
                                 clearInterval(pollInterval);
                                 setErrorMessage(failureReason || 'Pagamento não concluído (PIN incorreto, saldo insuficiente ou cancelado). Tente novamente.');
                                 setStatus('idle');
-                            } else if (attempts > 80) {
+                            } else if (attempts > 160) {
                                 clearInterval(pollInterval);
                                 const timeoutMsg = 'Tempo esgotado. Não confirmou o PIN no telemóvel a tempo. Tente novamente.';
                                 markModalTxFailed(timeoutMsg);
                                 setErrorMessage(timeoutMsg);
                                 setStatus('idle');
                             }
-                        } else if (attempts > 80) {
+                        } else if (attempts > 160) {
                             clearInterval(pollInterval);
                             const timeoutMsg = 'Tempo de espera esgotado. Tente novamente.';
                             markModalTxFailed(timeoutMsg);
@@ -278,7 +278,7 @@ export const CheckoutModal = ({ product, isOpen, onClose }: CheckoutModalProps) 
                             setStatus('idle');
                         }
                     } catch {
-                        if (attempts > 80) {
+                        if (attempts > 160) {
                             clearInterval(pollInterval);
                             const timeoutMsg = 'Tempo de espera esgotado. Tente novamente.';
                             markModalTxFailed(timeoutMsg);
