@@ -1,6 +1,15 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-const PAGAJA_BASE_URL = (process.env.PAGAJA_BASE_URL || 'https://pagaja.site').replace(/\/+$/, '');
+function getPagaJaBaseUrl(): string {
+  const raw = (process.env.PAGAJA_BASE_URL || 'https://pagaja.site').replace(/[\r\n'"]/g, '').trim();
+  try {
+    return raw ? new URL(raw).origin : 'https://pagaja.site';
+  } catch {
+    return 'https://pagaja.site';
+  }
+}
+
+const PAGAJA_BASE_URL = getPagaJaBaseUrl();
 
 let cachedAccessToken: string | null = null;
 
@@ -147,10 +156,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     console.log('[PagaJa] Charge:', chargeRes.status, JSON.stringify(chargeData));
     return res.status(chargeRes.status).json(chargeData);
   } catch (err: any) {
+    const causeMsg = err?.cause?.code || err?.cause?.message || '';
+    const fullMsg = causeMsg ? `${err?.message || 'Erro de rede'} (${causeMsg})` : (err?.message || 'Erro interno ao processar pagamento na PagaJa.');
     console.error('[PagaJa] Erro:', err);
     return res.status(500).json({
       success: false,
-      error: err?.message || 'Erro interno ao processar pagamento na PagaJa.',
+      error: fullMsg,
     });
   }
 }
