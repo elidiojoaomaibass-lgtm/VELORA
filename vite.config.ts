@@ -238,6 +238,8 @@ function apiSettingsDevPlugin(env: Record<string, string>) {
 
           const mod = await server.ssrLoadModule(`${pathname}.ts`);
           if (mod && typeof mod.default === 'function') {
+            // Reload .env on localhost API calls so credential edits apply without restarting Vite
+            Object.assign(process.env, loadEnv('development', process.cwd(), ''));
             await mod.default(vercelReq, vercelRes);
             return;
           }
