@@ -160,22 +160,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!reference && !phoneFilter) {
         return res.status(400).json({ success: false, error: 'reference ou phone é obrigatório.' });
       }
-      const queryPath = sinceFilter
-        ? `/api/v1/orders?limit=100&since=${encodeURIComponent(sinceFilter)}`
-        : '/api/v1/orders?limit=100';
-      const orderRes = await pagajaFetch(queryPath, { method: 'GET' });
+      // Do not pass client `since` to PagaJa API to avoid client clock skew hiding newly paid orders
+      const orderRes = await pagajaFetch('/api/v1/orders?limit=50', { method: 'GET' });
       let orderData: any = {};
       try { orderData = orderRes.text ? JSON.parse(orderRes.text) : {}; } catch {}
       if (orderRes.status < 200 || orderRes.status >= 300 || orderData?.success === false) {
         return res.status(orderRes.status).json(orderData);
       }
       const orders: any[] = Array.isArray(orderData?.orders) ? orderData.orders : [];
+      const tenMinutesAgo = Date.now() - 10 * 60 * 1000;
       const found = orders.find((o) => {
         if (reference && String(o?.id || '') === reference) return true;
         if (!reference && phoneFilter) {
           const oPhone = String(o?.customer?.phone || '').replace(/\D/g, '').slice(-9);
           const oAmount = Number(o?.amount || 0);
-          return oPhone === phoneFilter && (amountFilter === null || oAmount === amountFilter);
+          const oTime = o?.created_at ? new Date(o.created_at).getTime() : Date.now();
+          return oPhone === phoneFilter && (amountFilter === null || oAmount === amountFilter) && oTime >= tenMinutesAgo;
         }
         return false;
       });

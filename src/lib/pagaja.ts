@@ -40,8 +40,16 @@ export class PagaJaClient {
     const data: any = await res.json().catch(() => ({}));
     if (!res.ok || data?.success === false) {
       const errMsg = String(data?.error || data?.message || '');
-      // If PagaJa took >60s on POST /charges, the PIN prompt may still have been sent; switch to polling by phone+amount
-      if (res.status === 504 || errMsg.toLowerCase().includes('timeout') || errMsg.toLowerCase().includes('etimedout')) {
+      const lowerErr = errMsg.toLowerCase();
+      // If PagaJa or our server timed out after sending the PIN prompt, switch to polling by phone+amount
+      if (
+        res.status === 504 ||
+        lowerErr.includes('timeout') ||
+        lowerErr.includes('etimedout') ||
+        lowerErr.includes('demorou a responder') ||
+        lowerErr.includes('verifica o telemóvel') ||
+        lowerErr.includes('verifique o telemóvel')
+      ) {
         return {
           success: true,
           pending: true,
