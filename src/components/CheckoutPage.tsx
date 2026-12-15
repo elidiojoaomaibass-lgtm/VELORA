@@ -227,41 +227,43 @@ export const CheckoutPage = () => {
         const activeMerchantEmail = product.user_email || (await getActiveUserEmail()) || '';
         const methodLabel = method === 'mpesa' ? 'M-Pesa' : 'e-Mola';
 
-        // 1. Registar como Pendente ANTES de pedir o PIN no telemóvel
-        try {
-            const regRes = await fetch('/api/register-transaction', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    id: currentTxId,
-                    type: 'payment',
-                    amount: product.price,
-                    phone: sanitizedPaymentPhone,
-                    method: methodLabel,
-                    status: 'Pendente',
-                    reference: reference,
-                    description: `Compra: ${product.name}||PRODUCT_ID||${product.id}`,
-                    customerName: name || 'Cliente',
-                    customerEmail: activeMerchantEmail,
-                })
-            });
-            if (!regRes.ok) {
-                await addTransaction({
-                    id: currentTxId,
-                    type: 'payment',
-                    amount: product.price,
-                    phone: sanitizedPaymentPhone,
-                    method: methodLabel,
-                    status: 'Pendente',
-                    reference: reference,
-                    description: `Compra: ${product.name}||PRODUCT_ID||${product.id}`,
-                    customerName: name || 'Cliente',
-                    customerEmail: activeMerchantEmail,
+        // 1. Registar como Pendente em paralelo para não atrasar o envio do pedido de PIN à PagaJa
+        const registerPendingPromise = (async () => {
+            try {
+                const regRes = await fetch('/api/register-transaction', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        id: currentTxId,
+                        type: 'payment',
+                        amount: product.price,
+                        phone: sanitizedPaymentPhone,
+                        method: methodLabel,
+                        status: 'Pendente',
+                        reference: reference,
+                        description: `Compra: ${product.name}||PRODUCT_ID||${product.id}`,
+                        customerName: name || 'Cliente',
+                        customerEmail: activeMerchantEmail,
+                    })
                 });
+                if (!regRes.ok) {
+                    await addTransaction({
+                        id: currentTxId,
+                        type: 'payment',
+                        amount: product.price,
+                        phone: sanitizedPaymentPhone,
+                        method: methodLabel,
+                        status: 'Pendente',
+                        reference: reference,
+                        description: `Compra: ${product.name}||PRODUCT_ID||${product.id}`,
+                        customerName: name || 'Cliente',
+                        customerEmail: activeMerchantEmail,
+                    });
+                }
+            } catch (txErr) {
+                console.warn("Falha ao registar transação pendente:", txErr);
             }
-        } catch (txErr) {
-            console.warn("Falha ao registar transação pendente:", txErr);
-        }
+        })();
 
         try {
             const pagaja = new PagaJaClient();
@@ -273,6 +275,7 @@ export const CheckoutPage = () => {
                 customerEmail: activeMerchantEmail || 'cliente@velora.mz',
                 description: `Compra: ${product.name}`,
             });
+            await registerPendingPromise;
 
             if (result.checkoutUrl) {
                 window.location.href = result.checkoutUrl;
