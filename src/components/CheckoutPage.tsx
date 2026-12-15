@@ -20,7 +20,7 @@ import { ScarcityNotification } from './ScarcityNotification';
 
 export const CheckoutPage = () => {
     const { addTransaction, updateTransactionStatus } = useTransactionsStore();
-    const [method, _setMethod] = useState<'mpesa' | 'emola'>('emola');
+    const [method, setMethod] = useState<'mpesa' | 'emola'>('mpesa');
     const [status, setStatus] = useState<'idle' | 'processing' | 'success'>('idle');
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -202,14 +202,26 @@ export const CheckoutPage = () => {
 
         const sanitizedPaymentPhone = cleanPhone(paymentPhone);
 
-        // Apenas e-Mola disponível: validar prefixo 86, 87 ou 88
+        // Validar prefixo do número conforme o método selecionado
+        // M-Pesa: 84, 85, 82, 83 | e-Mola: 86, 87, 88
         const prefix = sanitizedPaymentPhone.substring(0, 2);
-        if (prefix !== '86' && prefix !== '87' && prefix !== '88') {
-            setErrorMessage('Este checkout aceita apenas e-Mola. Introduza um número e-Mola (86, 87 ou 88).');
+        let detectedMethod: 'mpesa' | 'emola' = method;
+        if (prefix === '86' || prefix === '87' || prefix === '88') {
+            detectedMethod = 'emola';
+        } else if (prefix === '84' || prefix === '85' || prefix === '82' || prefix === '83') {
+            detectedMethod = 'mpesa';
+        } else {
+            setErrorMessage('Número inválido. Introduza um número M-Pesa (84/85) ou e-Mola (86/87/88).');
             setStatus('idle');
             return;
         }
-        const _detectedMethod: 'mpesa' | 'emola' = 'emola';
+
+        if (detectedMethod !== method) {
+            const correctMethod = detectedMethod === 'emola' ? 'e-Mola' : 'M-Pesa';
+            setErrorMessage(`O número introduzido pertence ao ${correctMethod}. Selecione ${correctMethod} como método de pagamento.`);
+            setStatus('idle');
+            return;
+        }
 
         let currentTxId = reference;
         const activeMerchantEmail = product.user_email || (await getActiveUserEmail()) || '';
@@ -572,15 +584,74 @@ export const CheckoutPage = () => {
 
 
 
-                        {/* Section 3: Payment Provider - apenas e-Mola */}
+                        {/* Section 3: Payment Provider - M-Pesa & e-Mola */}
                         <div className="space-y-4 pt-2">
                             <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
                                 <h3 className="text-base font-bold text-slate-900 tracking-wider">Método de Pagamento</h3>
                             </div>
 
-                            <div className="space-y-4">
-                                {/* e-Mola (único método disponível) */}
-                                <div className="rounded-2xl border-2 border-orange-500 bg-orange-50/5 shadow-md shadow-orange-500/5 p-4 relative overflow-hidden space-y-4">
+                            <div className="space-y-3">
+                                {/* M-Pesa Card */}
+                                <div
+                                    onClick={() => setMethod('mpesa')}
+                                    className={cn(
+                                        "rounded-2xl border-2 p-4 relative overflow-hidden space-y-4 cursor-pointer transition-all",
+                                        method === 'mpesa'
+                                            ? "border-red-500 bg-red-50/5 shadow-md shadow-red-500/5"
+                                            : "border-slate-200 bg-white hover:border-slate-300"
+                                    )}
+                                >
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-3">
+                                            <div className="h-10 w-10 p-1 bg-white rounded-xl border border-slate-100 flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
+                                                <img
+                                                    src="/mpesa_logo.png"
+                                                    alt="M-Pesa"
+                                                    className="w-full h-full object-cover"
+                                                />
+                                            </div>
+                                            <div>
+                                                <h4 className="text-sm font-black text-slate-950 tracking-wider">M-Pesa</h4>
+                                            </div>
+                                        </div>
+                                        <div className={cn(
+                                            "h-5 w-5 rounded-full border-2 flex items-center justify-center",
+                                            method === 'mpesa' ? "border-red-500" : "border-slate-300"
+                                        )}>
+                                            {method === 'mpesa' && <div className="h-2.5 w-2.5 rounded-full bg-red-500" />}
+                                        </div>
+                                    </div>
+
+                                    {method === 'mpesa' && (
+                                        <div className="space-y-2 pt-3 border-t border-red-500/10" onClick={(e) => e.stopPropagation()}>
+                                            <div className="flex overflow-hidden">
+                                                <div className="h-12 px-3.5 rounded-l-xl border border-r-0 border-slate-200 bg-slate-50 flex items-center justify-center text-xs font-bold text-slate-600 gap-1.5 shrink-0">
+                                                    <span className="text-[10px] opacity-60 font-black">MZ</span> +258
+                                                </div>
+                                                <input
+                                                    type="text"
+                                                    placeholder="84 ou 85 xxx xxxx"
+                                                    value={paymentPhone}
+                                                    onChange={(e) => setPaymentPhone(e.target.value.replace(/\D/g, '').slice(0, 14))}
+                                                    className="flex-1 h-12 px-4 rounded-r-xl border border-slate-200 bg-white text-slate-900 text-base font-bold focus:ring-2 focus:ring-red-500/20 focus:border-red-500 outline-none transition-all placeholder:text-slate-300 shadow-inner"
+                                                    required
+                                                />
+                                            </div>
+                                            <span className="text-[10px] text-slate-400 font-medium block">Introduza o seu PIN M-Pesa no telemóvel quando solicitado.</span>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* e-Mola Card */}
+                                <div
+                                    onClick={() => setMethod('emola')}
+                                    className={cn(
+                                        "rounded-2xl border-2 p-4 relative overflow-hidden space-y-4 cursor-pointer transition-all",
+                                        method === 'emola'
+                                            ? "border-orange-500 bg-orange-50/5 shadow-md shadow-orange-500/5"
+                                            : "border-slate-200 bg-white hover:border-slate-300"
+                                    )}
+                                >
                                     <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-3">
                                             <div className="h-10 w-10 p-1 bg-white rounded-xl border border-slate-100 flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
@@ -594,28 +665,32 @@ export const CheckoutPage = () => {
                                                 <h4 className="text-sm font-black text-slate-950 tracking-wider">e-Mola</h4>
                                             </div>
                                         </div>
-                                        <div className="h-5 w-5 rounded-full border-2 border-orange-500 flex items-center justify-center">
-                                            <div className="h-2.5 w-2.5 rounded-full bg-orange-500" />
+                                        <div className={cn(
+                                            "h-5 w-5 rounded-full border-2 flex items-center justify-center",
+                                            method === 'emola' ? "border-orange-500" : "border-slate-300"
+                                        )}>
+                                            {method === 'emola' && <div className="h-2.5 w-2.5 rounded-full bg-orange-500" />}
                                         </div>
                                     </div>
 
-                                    {/* e-Mola Wallet Input */}
-                                    <div className="space-y-2 pt-3 border-t border-orange-500/10">
-                                        <div className="flex overflow-hidden">
-                                            <div className="h-12 px-3.5 rounded-l-xl border border-r-0 border-slate-200 bg-slate-50 flex items-center justify-center text-xs font-bold text-slate-600 gap-1.5 shrink-0">
-                                                <span className="text-[10px] opacity-60 font-black">MZ</span> +258
+                                    {method === 'emola' && (
+                                        <div className="space-y-2 pt-3 border-t border-orange-500/10" onClick={(e) => e.stopPropagation()}>
+                                            <div className="flex overflow-hidden">
+                                                <div className="h-12 px-3.5 rounded-l-xl border border-r-0 border-slate-200 bg-slate-50 flex items-center justify-center text-xs font-bold text-slate-600 gap-1.5 shrink-0">
+                                                    <span className="text-[10px] opacity-60 font-black">MZ</span> +258
+                                                </div>
+                                                <input
+                                                    type="text"
+                                                    placeholder="86, 87 ou 88 xxx xxxx"
+                                                    value={paymentPhone}
+                                                    onChange={(e) => setPaymentPhone(e.target.value.replace(/\D/g, '').slice(0, 14))}
+                                                    className="flex-1 h-12 px-4 rounded-r-xl border border-slate-200 bg-white text-slate-900 text-base font-bold focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 outline-none transition-all placeholder:text-slate-300 shadow-inner"
+                                                    required
+                                                />
                                             </div>
-                                            <input
-                                                type="text"
-                                                placeholder="86, 87 ou 88 xxx xxxx"
-                                                value={paymentPhone}
-                                                onChange={(e) => setPaymentPhone(e.target.value.replace(/\D/g, '').slice(0, 14))}
-                                                className="flex-1 h-12 px-4 rounded-r-xl border border-slate-200 bg-white text-slate-900 text-base font-bold focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 outline-none transition-all placeholder:text-slate-300 shadow-inner"
-                                                required
-                                            />
+                                            <span className="text-[10px] text-slate-400 font-medium block">Introduza o seu PIN de segurança no telemóvel quando solicitado.</span>
                                         </div>
-                                        <span className="text-[10px] text-slate-400 font-medium block">Introduza o seu PIN de segurança no telemóvel quando solicitado.</span>
-                                    </div>
+                                    )}
                                 </div>
                             </div>
                         </div>
