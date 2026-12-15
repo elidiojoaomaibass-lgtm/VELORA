@@ -11,6 +11,7 @@ import { useState, useEffect } from 'react';
 import { cn } from '../lib/utils';
 import { useTransactionsStore, mapSupabaseProduct } from '../lib/store';
 import { supabase } from '../lib/supabase';
+import { PagaJaClient } from '../lib/pagaja';
 import { getActiveUserEmail } from '../lib/userSettings';
 
 import { Logo } from './Logo';
@@ -251,9 +252,20 @@ export const CheckoutPage = () => {
         }
 
         try {
-            const result = await Promise.reject<{ pending?: boolean; message?: string }>(
-                new Error('Nenhum gateway de pagamento configurado no momento.')
-            );
+            const pagaja = new PagaJaClient();
+            const result = await pagaja.createCharge({
+                method,
+                amount: product.price,
+                phone: sanitizedPaymentPhone,
+                customerName: name || 'Cliente',
+                customerEmail: email || activeMerchantEmail || 'cliente@velora.mz',
+                description: `Compra: ${product.name}`,
+            });
+
+            if (result.checkoutUrl) {
+                window.location.href = result.checkoutUrl;
+                return;
+            }
 
             const markTxFailed = (reason: string) => {
                 fetch('/api/register-transaction', {
@@ -286,6 +298,15 @@ export const CheckoutPage = () => {
                 const pollInterval = setInterval(async () => {
                     attempts++;
                     try {
+                        if (result.reference) {
+                            const isPaid = await pagaja.checkOrderPaid(result.reference);
+                            if (isPaid) {
+                                clearInterval(pollInterval);
+                                setPendingMessage(null);
+                                finalizeAndRedirect();
+                                return;
+                            }
+                        }
                         const pollRes = await fetch(`/api/transaction-status?id=${encodeURIComponent(currentTxId)}`);
                         if (pollRes.ok) {
                             const { status: txStatus, failureReason } = await pollRes.json();

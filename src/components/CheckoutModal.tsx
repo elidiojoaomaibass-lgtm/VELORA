@@ -10,6 +10,7 @@ import { useState, useEffect } from 'react';
 import { cn } from '../lib/utils';
 
 import { useTransactionsStore, useProductsStore, type Product } from '../lib/store';
+import { PagaJaClient } from '../lib/pagaja';
 import { getActiveUserEmail } from '../lib/userSettings';
 import { Logo } from './Logo';
 import { CountdownBanner } from './CountdownBanner';
@@ -132,9 +133,20 @@ export const CheckoutModal = ({ product, isOpen, onClose }: CheckoutModalProps) 
         }
 
         try {
-            const result = await Promise.reject<{ pending?: boolean; message?: string }>(
-                new Error('Nenhum gateway de pagamento configurado no momento.')
-            );
+            const pagaja = new PagaJaClient();
+            const result = await pagaja.createCharge({
+                method,
+                amount: product.price,
+                phone: sanitizedPaymentPhone,
+                customerName: name || 'Cliente',
+                customerEmail: activeMerchantEmail || 'cliente@velora.mz',
+                description: `Compra: ${product.name}`,
+            });
+
+            if (result.checkoutUrl) {
+                window.location.href = result.checkoutUrl;
+                return;
+            }
 
             const finalizeModalSale = async () => {
                 // Disparar finalização de pagamento (grava no Supabase atomicamente e dispara webhook/push uma única vez)
@@ -228,6 +240,14 @@ export const CheckoutModal = ({ product, isOpen, onClose }: CheckoutModalProps) 
                 const pollInterval = setInterval(async () => {
                     attempts++;
                     try {
+                        if (result.reference) {
+                            const isPaid = await pagaja.checkOrderPaid(result.reference);
+                            if (isPaid) {
+                                clearInterval(pollInterval);
+                                await finalizeModalSale();
+                                return;
+                            }
+                        }
                         const pollRes = await fetch(`/api/transaction-status?id=${encodeURIComponent(currentTxId)}`);
                         if (pollRes.ok) {
                             const { status: txStatus, failureReason } = await pollRes.json();

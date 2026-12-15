@@ -67,18 +67,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     console.log('Webhook Received:', JSON.stringify(payload, null, 2));
 
-    const rawStatus = payload.status || payload.event || '';
+    // PagaJa (PayNow) webhook support: { event: "payment.completed", data: { id, customer, product, amount, status: "paid" } }
+    const pgData = payload?.data && typeof payload.data === 'object' ? payload.data : null;
+    const rawStatus = payload.status || payload.event || pgData?.status || '';
     const status = String(rawStatus).toLowerCase();
     const transaction_id =
+      pgData?.id ||
       payload.txid ||
       payload.transaction_id ||
       payload.id ||
       payload.transactionId ||
       payload.reference;
-    const reference = payload.reference || transaction_id;
-    const amount = payload.valor_bruto || payload.amount || payload.valor;
-    const phone = payload.pagador || payload.phone || payload.msisdn;
-    const customerName = payload.nome_pagador || payload.customerName || payload.name || 'Cliente';
+    const reference = payload.reference || pgData?.id || transaction_id;
+    const amount = payload.valor_bruto || payload.amount || payload.valor || pgData?.amount;
+    const phone = payload.pagador || payload.phone || payload.msisdn || pgData?.customer?.phone;
+    const customerName = payload.nome_pagador || payload.customerName || payload.name || pgData?.customer?.name || 'Cliente';
     const rawMethod = payload.canal || payload.method || payload.provider || '';
     const method = rawMethod === 'emola' ? 'e-Mola' : (rawMethod === 'mpesa' ? 'M-Pesa' : rawMethod);
 
@@ -86,9 +89,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).setHeader('Access-Control-Allow-Origin', '*').json({ error: 'Missing txid / transaction_id' });
     }
 
-    // Detect success from webhook payload
+    // Detect success from PagaJa (payment.completed / paid) or generic webhook payload
     const isSuccess = (
       status === 'success' ||
+      status === 'paid' ||
+      status === 'payment.completed' ||
       status === 'payment.success' ||
       status === 'completed' ||
       status === 'concluído' ||

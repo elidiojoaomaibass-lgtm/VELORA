@@ -1,4 +1,4 @@
-﻿import {
+import {
     Copy, Check, ExternalLink, Shield,
     Smartphone, Zap, Server, Key, Globe, ArrowUpRight,
     AlertCircle
