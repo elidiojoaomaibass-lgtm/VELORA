@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import https from 'node:https';
 
 function getPagaJaBaseUrl(): string {
   const raw = (process.env.PAGAJA_BASE_URL || 'https://pagaja.site').replace(/[\r\n'"]/g, '').trim();
@@ -13,6 +14,58 @@ const PAGAJA_BASE_URL = getPagaJaBaseUrl();
 
 let cachedAccessToken: string | null = null;
 
+function httpsRequestRaw(
+  urlStr: string,
+  options: { method: string; headers: Record<string, string>; body?: string; timeoutMs?: number }
+): Promise<{ status: number; text: string }> {
+  return new Promise((resolve, reject) => {
+    const u = new URL(urlStr);
+    const req = https.request(
+      {
+        hostname: u.hostname,
+        port: u.port || 443,
+        path: `${u.pathname}${u.search}`,
+        method: options.method,
+        headers: options.headers,
+        family: 4,
+        timeout: options.timeoutMs ?? 30000,
+      },
+      (resp) => {
+        const chunks: Buffer[] = [];
+        resp.on('data', (c) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
+        resp.on('end', () => {
+          resolve({
+            status: resp.statusCode || 500,
+            text: Buffer.concat(chunks).toString('utf8'),
+          });
+        });
+      }
+    );
+    req.on('timeout', () => {
+      req.destroy(Object.assign(new Error('Connection timeout'), { code: 'ETIMEDOUT' }));
+    });
+    req.on('error', reject);
+    if (options.body) req.write(options.body);
+    req.end();
+  });
+}
+
+async function httpsRequestWithRetry(
+  urlStr: string,
+  options: { method: string; headers: Record<string, string>; body?: string; timeoutMs?: number },
+  canRetryOnNetwork = false
+): Promise<{ status: number; text: string }> {
+  try {
+    return await httpsRequestRaw(urlStr, options);
+  } catch (err: any) {
+    const code = err?.code || '';
+    if (canRetryOnNetwork && (code === 'ETIMEDOUT' || code === 'ECONNRESET' || code === 'ENOTFOUND')) {
+      return await httpsRequestRaw(urlStr, options);
+    }
+    throw err;
+  }
+}
+
 async function getPagaJaAccessToken(forceRefresh = false): Promise<string> {
   const envToken = (process.env.PAGAJA_ACCESS_TOKEN || '').trim();
   if (envToken && !forceRefresh) return envToken;
@@ -25,14 +78,19 @@ async function getPagaJaAccessToken(forceRefresh = false): Promise<string> {
     throw new Error('Credenciais PagaJa (PAGAJA_CLIENT_ID / PAGAJA_CLIENT_SECRET) não configuradas no servidor.');
   }
 
-  const res = await fetch(`${PAGAJA_BASE_URL}/api/v1/oauth/token`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ client_id: clientId, client_secret: clientSecret }),
-  });
+  const res = await httpsRequestWithRetry(
+    `${PAGAJA_BASE_URL}/api/v1/oauth/token`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ client_id: clientId, client_secret: clientSecret }),
+    },
+    true
+  );
 
-  const data: any = await res.json().catch(() => ({}));
-  if (!res.ok || !data?.access_token) {
+  let data: any = {};
+  try { data = res.text ? JSON.parse(res.text) : {}; } catch {}
+  if (res.status < 200 || res.status >= 300 || !data?.access_token) {
     throw new Error(data?.error || data?.message || 'Falha ao autenticar na PagaJa.');
   }
 
@@ -40,29 +98,43 @@ async function getPagaJaAccessToken(forceRefresh = false): Promise<string> {
   return cachedAccessToken;
 }
 
-async function pagajaFetch(path: string, init: RequestInit = {}): Promise<Response> {
+async function pagajaFetch(
+  path: string,
+  init: { method: string; headers?: Record<string, string>; body?: string }
+): Promise<{ status: number; text: string }> {
   const token = await getPagaJaAccessToken(false);
-  let res = await fetch(`${PAGAJA_BASE_URL}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      ...(init.headers || {}),
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  if (res.status === 401 && process.env.PAGAJA_CLIENT_ID && process.env.PAGAJA_CLIENT_SECRET) {
-    const freshToken = await getPagaJaAccessToken(true);
-    res = await fetch(`${PAGAJA_BASE_URL}${path}`, {
-      ...init,
+  const isGet = init.method.toUpperCase() === 'GET';
+  let res = await httpsRequestWithRetry(
+    `${PAGAJA_BASE_URL}${path}`,
+    {
+      method: init.method,
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
         ...(init.headers || {}),
-        Authorization: `Bearer ${freshToken}`,
+        Authorization: `Bearer ${token}`,
       },
-    });
+      body: init.body,
+    },
+    isGet
+  );
+
+  if (res.status === 401 && process.env.PAGAJA_CLIENT_ID && process.env.PAGAJA_CLIENT_SECRET) {
+    const freshToken = await getPagaJaAccessToken(true);
+    res = await httpsRequestWithRetry(
+      `${PAGAJA_BASE_URL}${path}`,
+      {
+        method: init.method,
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...(init.headers || {}),
+          Authorization: `Bearer ${freshToken}`,
+        },
+        body: init.body,
+      },
+      isGet
+    );
   }
   return res;
 }
@@ -86,8 +158,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(400).json({ success: false, error: 'reference é obrigatório.' });
       }
       const orderRes = await pagajaFetch('/api/v1/orders?limit=50', { method: 'GET' });
-      const orderData: any = await orderRes.json().catch(() => ({}));
-      if (!orderRes.ok || orderData?.success === false) {
+      let orderData: any = {};
+      try { orderData = orderRes.text ? JSON.parse(orderRes.text) : {}; } catch {}
+      if (orderRes.status < 200 || orderRes.status >= 300 || orderData?.success === false) {
         return res.status(orderRes.status).json(orderData);
       }
       const orders: any[] = Array.isArray(orderData?.orders) ? orderData.orders : [];
@@ -145,7 +218,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       body: JSON.stringify(payload),
     });
 
-    const rawText = await chargeRes.text().catch(() => '');
+    const rawText = chargeRes.text || '';
     let chargeData: any = {};
     try {
       chargeData = rawText ? JSON.parse(rawText) : {};
