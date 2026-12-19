@@ -67,29 +67,34 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     console.log('Webhook Received:', JSON.stringify(payload, null, 2));
 
-    // PagaJa (PayNow) webhook support: { event: "payment.completed", data: { id, customer, product, amount, status: "paid" } }
-    const pgData = payload?.data && typeof payload.data === 'object' ? payload.data : null;
-    const rawStatus = payload.status || payload.event || pgData?.status || '';
+    // VendusPay webhook support (payload.type === 'PAYMENT.SUCCESS' | 'PAYMENT.FAILED' | 'PAYMENT.PENDING', payload.data)
+    const vpData = payload?.data && typeof payload.data === 'object' ? payload.data : null;
+    if (payload?.type === 'PAYMENT.PENDING') {
+      return res.status(200).json({ message: 'Pending event acknowledged' });
+    }
+
+    const rawStatus = payload.status || payload.event || payload.type || vpData?.status || '';
     const status = String(rawStatus).toLowerCase();
     const transaction_id =
-      pgData?.id ||
+      vpData?.partner_transaction_id ||
+      vpData?.transaction_id ||
       payload.txid ||
       payload.transaction_id ||
       payload.id ||
       payload.transactionId ||
       payload.reference;
-    const reference = payload.reference || pgData?.id || transaction_id;
-    const amount = payload.valor_bruto || payload.amount || payload.valor || pgData?.amount;
-    const phone = payload.pagador || payload.phone || payload.msisdn || pgData?.customer?.phone;
-    const customerName = payload.nome_pagador || payload.customerName || payload.name || pgData?.customer?.name || 'Cliente';
-    const rawMethod = payload.canal || payload.method || payload.provider || '';
+    const reference = payload.reference || vpData?.transaction_id || transaction_id;
+    const amount = payload.valor_bruto || payload.amount || payload.valor || vpData?.amount;
+    const phone = payload.pagador || payload.phone || payload.msisdn || vpData?.client_account_number;
+    const customerName = payload.nome_pagador || payload.customerName || payload.name || vpData?.customer?.name || 'Cliente';
+    const rawMethod = payload.canal || payload.method || payload.provider || vpData?.payment_method || '';
     const method = rawMethod === 'emola' ? 'e-Mola' : (rawMethod === 'mpesa' ? 'M-Pesa' : rawMethod);
 
     if (!transaction_id) {
       return res.status(400).setHeader('Access-Control-Allow-Origin', '*').json({ error: 'Missing txid / transaction_id' });
     }
 
-    // Detect success from PagaJa (payment.completed / paid) or generic webhook payload
+    // Detect success from VendusPay or generic webhook payload
     const isSuccess = (
       status === 'success' ||
       status === 'paid' ||

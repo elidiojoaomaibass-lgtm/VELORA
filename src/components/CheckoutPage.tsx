@@ -11,7 +11,7 @@ import { useState, useEffect } from 'react';
 import { cn } from '../lib/utils';
 import { useTransactionsStore, mapSupabaseProduct } from '../lib/store';
 import { supabase } from '../lib/supabase';
-import { PagaJaClient } from '../lib/pagaja';
+import { VendusPayClient } from '../lib/venduspay';
 import { getActiveUserEmail } from '../lib/userSettings';
 
 import { Logo } from './Logo';
@@ -266,21 +266,13 @@ export const CheckoutPage = () => {
         })();
 
         try {
-            const pagaja = new PagaJaClient();
-            const result = await pagaja.createCharge({
+            const vendus = new VendusPayClient();
+            const result = await vendus.createPushPayment(
                 method,
-                amount: product.price,
-                phone: sanitizedPaymentPhone,
-                customerName: name || 'Cliente',
-                customerEmail: activeMerchantEmail || 'cliente@velora.mz',
-                description: `Compra: ${product.name}`,
-            });
+                product.price,
+                sanitizedPaymentPhone
+            );
             await registerPendingPromise;
-
-            if (result.checkoutUrl) {
-                window.location.href = result.checkoutUrl;
-                return;
-            }
 
             const markTxFailed = (reason: string) => {
                 fetch('/api/register-transaction', {
@@ -306,27 +298,31 @@ export const CheckoutPage = () => {
             if (result.pending) {
                 setStatus('processing'); // Use processing instead of loading
                 setErrorMessage(null); // Clear any error
-                setPendingMessage(result.message || 'A aguardar confirmação no telemóvel (não feche esta página)...');
+                setPendingMessage(result.message || 'A aguardar confirmação no telemóvel. Por favor, introduza o seu PIN...');
                 
-                // Poll PagaJa orders + local transaction-status every 3s for up to 8 minutes (160 attempts)
-                const chargeStartedIso = new Date(Date.now() - 15000).toISOString();
+                // Poll VendusPay status + local transaction-status every 3s (up to 8 minutes)
                 let attempts = 0;
                 const pollInterval = setInterval(async () => {
                     attempts++;
                     try {
-                        if (result.reference || sanitizedPaymentPhone) {
-                            const isPaid = await pagaja.checkOrderPaid(result.reference, {
-                                phone: sanitizedPaymentPhone,
-                                amount: product.price,
-                                since: chargeStartedIso,
-                            });
-                            if (isPaid) {
+                        if (result.partnerTransactionId) {
+                            const vpStatus = await vendus.checkStatus(result.partnerTransactionId);
+                            if (vpStatus.status === 'SUCCESS') {
                                 clearInterval(pollInterval);
                                 setPendingMessage(null);
                                 finalizeAndRedirect();
                                 return;
+                            } else if (vpStatus.status === 'FAILED') {
+                                clearInterval(pollInterval);
+                                setPendingMessage(null);
+                                const failMsg = vpStatus.failureReason || 'Pagamento não concluído. Tente novamente.';
+                                markTxFailed(failMsg);
+                                setErrorMessage(failMsg);
+                                setStatus('idle');
+                                return;
                             }
                         }
+
                         const pollRes = await fetch(`/api/transaction-status?id=${encodeURIComponent(currentTxId)}`);
                         if (pollRes.ok) {
                             const { status: txStatus, failureReason } = await pollRes.json();
